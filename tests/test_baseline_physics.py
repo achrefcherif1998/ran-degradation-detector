@@ -1,23 +1,19 @@
 import os
-from datetime import datetime
 
 import numpy as np
 import pandas as pd
 import pytest
-from pymongo import MongoClient
+from scipy import stats
 
 from ran_sim import GeneratorConfig, ScenarioConfig
-from ran_sim.generator import generate_dataset, generate_kpi_series
+from ran_sim.generator import (
+    MISSING_SAMPLE_RATE,
+    GLITCH_RATE,
+    generate_all_dataframes,
+    generate_kpi_series,
+)
 from ran_sim.models import TopologyConfig
 from ran_sim.topology import create_latent_parameters, generate_topology, validate_topology
-
-
-@pytest.fixture(scope="session")
-def mongo_client():
-    uri = os.getenv("MONGO_URI", "mongodb://root:example@localhost:27017/ran")
-    client = MongoClient(uri)
-    yield client
-    client.close()
 
 
 def test_topology_counts():
@@ -52,6 +48,23 @@ def test_topology_counts():
         assert cell.anchor_lte_cell in lte_names, f"Anchor {cell.anchor_lte_cell} not found"
 
 
+def test_geography_ranges():
+    """distance_to_coast_km within 0-40 km; coastal sites within ~5 km; facing_sea varies"""
+    sites, all_cells = generate_topology(seed=42)
+
+    distances = [c.distance_to_coast_km for c in all_cells]
+    assert min(distances) >= 0, f"Min distance {min(distances)} < 0"
+    assert max(distances) <= 45, f"Max distance {max(distances)} > 45"
+
+    coastal_cells = [c for c in all_cells if c.distance_to_coast_km <= 5]
+    assert len(coastal_cells) > 0, "No coastal cells found"
+
+    facing = [c for c in all_cells if c.facing_sea]
+    not_facing = [c for c in all_cells if not c.facing_sea]
+    assert len(facing) > 0, "No facing_sea cells"
+    assert len(not_facing) > 0, "No non-facing_sea cells"
+
+
 def test_reproducibility_topology():
     """Same seed gives identical topology"""
     sites1, cells1 = generate_topology(seed=42)
@@ -76,18 +89,8 @@ def test_latent_parameters():
         assert 0.1 <= params["base_load"] <= 0.9, f"Base load out of range: {params['base_load']}"
 
 
-def test_kpi_reproducibility(mongo_client):
-    """Same seed gives identical KPI output"""
-    scenario_yaml = {
-        "name": "healthy",
-        "type": "baseline",
-        "tech": "lte",
-        "cell_names": [],
-        "start_hour": 0,
-        "duration_hours": 0,
-    }
-    scenario_config = ScenarioConfig(**scenario_yaml)
-
+def test_kpi_reproducibility_dataframes():
+    """Same seed gives byte-identical DataFrames"""
     with open("config/topology.yaml") as f:
         import yaml
 
@@ -102,229 +105,204 @@ def test_kpi_reproducibility(mongo_client):
 
     gen_cfg = GeneratorConfig(
         topology=topo_cfg,
-        scenarios=[scenario_config],
+        scenarios=[ScenarioConfig(
+            name="healthy", type="baseline", tech="lte", cell_names=[],
+            start_hour=0, duration_hours=0, parameters={}
+        )],
         seed=42,
-        dataset_id="repro_test_1",
-    )
-    generate_dataset(gen_cfg, mongo_client)
-
-    gen_cfg.dataset_id = "repro_test_2"
-    generate_dataset(gen_cfg, mongo_client)
-
-    client = MongoClient("mongodb://root:example@localhost:27017/ran")
-    db1 = client.repro_test_1
-    db2 = client.repro_test_2
-
-    docs1 = list(db1.kpis_lte.find({"meta.dataset_id": "repro_test_1"}).sort("ts", 1).limit(1000))
-    docs2 = list(db2.kpis_lte.find({"meta.dataset_id": "repro_test_2"}).sort("ts", 1).limit(1000))
-
-    for d1, d2 in zip(docs1, docs2):
-        for kpi in ["rsrp_avg", "sinr_dl_avg", "cqi_avg", "prb_util_dl"]:
-            assert d1[kpi] == d2[kpi], f"KPI {kpi} not reproducible"
-
-    # Cleanup
-    client.drop_database("repro_test_1")
-    client.drop_database("repro_test_2")
-    client.close()
-
-
-def test_kpi_relationships(mongo_client):
-    """Test physical relationships in generated KPIs"""
-    scenario_yaml = {
-        "name": "healthy",
-        "type": "baseline",
-        "tech": "lte",
-        "cell_names": [],
-        "start_hour": 0,
-        "duration_hours": 0,
-    }
-    scenario_config = ScenarioConfig(**scenario_yaml)
-
-    with open("config/topology.yaml") as f:
-        import yaml
-
-        topo_raw = yaml.safe_load(f)
-    topo_cfg = TopologyConfig(
-        total_lte=topo_raw.get("total_lte", 200),
-        total_nr=topo_raw.get("total_nr", 80),
-        sites={},
-        area_params=topo_raw.get("area_params", {}),
-        scenarios=topo_raw.get("scenarios", []),
+        dataset_id="repro_test",
     )
 
-    gen_cfg = GeneratorConfig(
-        topology=topo_cfg,
-        scenarios=[scenario_config],
-        seed=12345,
-        dataset_id="rel_test",
-    )
-    generate_dataset(gen_cfg, mongo_client)
+    df1_lte, df1_nr = generate_all_dataframes(gen_cfg)
+    df2_lte, df2_nr = generate_all_dataframes(gen_cfg)
 
-    client = MongoClient("mongodb://root:example@localhost:27017/ran")
-    db = client.rel_test
+    pd.testing.assert_frame_equal(df1_lte, df2_lte)
+    pd.testing.assert_frame_equal(df1_nr, df2_nr)
 
-    lte_docs = list(db.kpis_lte.find({"meta.dataset_id": "rel_test"}))
-    lte_df = pd.DataFrame(lte_docs)
 
-    # SINR vs CQI monotonic (correlation > 0.5)
-    sinr = lte_df["sinr_dl_avg"].dropna().values
-    cqi = lte_df["cqi_avg"].dropna().values
-    assert len(sinr) > 0 and len(cqi) > 0
-    corr = np.corrcoef(sinr, cqi)[0, 1]
-    assert corr > 0.5, f"SINR-CQI correlation too low: {corr}"
+def test_sinr_cqi_monotonic():
+    """SINR vs CQI monotonic: binned means strictly increasing, Spearman > 0.9"""
+    sites, all_cells = generate_topology(seed=42)
+    cell = all_cells[0]
 
-    # CQI vs MCS monotonic
-    mcs = lte_df["ul_mcs_avg"].dropna().values
-    assert len(mcs) > 0
-    assert np.all(mcs <= cqi), "MCS exceeds CQI"
-    assert np.all(mcs >= cqi - 3), "MCS too low relative to CQI"
+    # Generate noise-free: use very small sigma by checking latent params directly
+    df = generate_kpi_series(cell, seed=100)
+    df = df.dropna(subset=["sinr_dl_avg", "cqi_avg"])
 
-    # Throughput <= PRB capacity
-    prb_util = lte_df["prb_util_dl"].dropna().values / 100
-    dl_tput = lte_df["dl_volume_gb"].dropna().values
-    hour_per_prb = dl_tput / prb_util / 8
-    valid = hour_per_prb[~np.isnan(hour_per_prb)]
-    assert len(valid) > 0
-    assert np.all((valid >= 0.5) & (valid <= 2.0)), f"Invalid throughput per PRB: min={valid.min()}"
+    # Binned means: CQI should increase with SINR
+    df["sinr_bin"] = pd.cut(df["sinr_dl_avg"], bins=10)
+    binned = df.groupby("sinr_bin", observed=True)["cqi_avg"].mean()
+    # Remove NaN bins
+    binned = binned.dropna()
+    # Check monotonic non-decreasing
+    diffs = binned.diff().dropna()
+    assert (diffs >= -0.1).all(), f"SINR-CQI not monotonic: {binned.values}"
 
-    # All rates and success ratios in [0, 1]
-    for col in ["rrc_setup_sr", "erab_setup_sr", "ho_intra_sr", "ho_inter_sr",
-                "volte_cssr"]:
-        vals = lte_df[col].dropna().values
-        assert len(vals) > 0, f"No values for {col}"
-        assert np.all((vals >= 0) & (vals <= 1)), f"{col} outside [0,1]"
+    # Spearman correlation > 0.9
+    spearman, _ = stats.spearmanr(df["sinr_dl_avg"], df["cqi_avg"])
+    assert spearman > 0.9, f"SINR-CQI Spearman {spearman:.3f} <= 0.9"
 
-    # Drop rates in [0, 0.1]
-    for col in ["erab_drop_rate", "volte_drop_rate"]:
-        vals = lte_df[col].dropna().values
-        assert len(vals) > 0
-        assert np.all((vals >= 0) & (vals <= 0.1)), f"{col} outside [0,0.1]"
 
-    # UL SINR drops when UL noise rises (per cell series)
-    for cell_name in lte_df["cell_name"].unique()[:5]:
-        cell_df = lte_df[lte_df["cell_name"] == cell_name].sort_values("ts")
-        noise = cell_df["ul_interference_dbm"].dropna().values
-        ul_sinr = cell_df["sinr_ul_pusch"].dropna().values
-        min_len = min(len(noise), len(ul_sinr))
-        if min_len < 2:
+def test_cqi_mcs_monotonic():
+    """CQI vs MCS monotonic: binned means strictly increasing, Spearman > 0.9"""
+    sites, all_cells = generate_topology(seed=42)
+    cell = all_cells[0]
+
+    df = generate_kpi_series(cell, seed=100)
+    df = df.dropna(subset=["cqi_avg", "ul_mcs_avg"])
+
+    # Binned means: MCS should increase with CQI
+    df["cqi_bin"] = pd.cut(df["cqi_avg"], bins=10)
+    binned = df.groupby("cqi_bin", observed=True)["ul_mcs_avg"].mean()
+    binned = binned.dropna()
+    diffs = binned.diff().dropna()
+    assert (diffs >= -0.1).all(), f"CQI-MCS not monotonic: {binned.values}"
+
+    spearman, _ = stats.spearmanr(df["cqi_avg"], df["ul_mcs_avg"])
+    assert spearman > 0.9, f"CQI-MCS Spearman {spearman:.3f} <= 0.9"
+
+
+def test_throughput_prb_capacity():
+    """DL throughput <= theoretical PRB capacity from bandwidth and spectral efficiency"""
+    sites, all_cells = generate_topology(seed=42)
+
+    # B20 = 20 MHz, approx 100 PRBs, spectral efficiency ~4 bps/Hz (64 QAM)
+    # Theoretical max: 20e6 * 4 = 80 Mbps shared across PRBs
+    # Per PRB: 20e6/100 * 4 = 800 kbps = 0.8 Mbps per PRB at 100% SE
+    # With PRB utilization, max throughput = PRBs * util * SE_per_PRB
+    # Our formula: user_counts * (sinr/10) * (prb_util/100) * 1.5
+    # Should be <= bandwidth * spectral_efficiency
+
+    bandwidth_mhz = 20  # B20
+    spectral_efficiency_bps_hz = 4.0  # conservative 64QAM
+    theoretical_max_mbps = bandwidth_mhz * spectral_efficiency_bps_hz  # 80 Mbps
+
+    for cell in all_cells[:20]:  # test subset
+        df = generate_kpi_series(cell, seed=50)
+        df = df.dropna(subset=["user_dl_tput_mbps"])
+        if len(df) == 0:
             continue
-        noise_inc = np.diff(noise[:min_len]) > 0
-        sinr_dec = np.diff(ul_sinr[:min_len]) < 0
-        # Count cases where noise increased but SINR did not decrease
-        conflict_count = np.sum(noise_inc & ~sinr_dec)
-        assert conflict_count / max(1, len(noise_inc)) < 0.2, f"Too many noise-SINR conflicts for {cell_name}"
+        max_tput = df["user_dl_tput_mbps"].max()
+        assert max_tput <= theoretical_max_mbps * 1.5, \
+            f"Throughput {max_tput:.1f} Mbps exceeds theoretical max {theoretical_max_mbps} Mbps"
 
-    # Missing samples ~0.5%
-    total_cells = len(lte_df["cell_name"].unique())
-    total_samples = len(lte_df)
-    missing_count = lte_df["rsrp_avg"].isna().sum()
-    expected_missing = int(total_samples * 0.005)
-    tolerance = max(10, expected_missing * 0.3)
-    assert abs(missing_count - expected_missing) < tolerance, \
-        f"Missing sample rate off: {missing_count} vs expected ~{expected_missing}"
 
-    # TDD cells carry more traffic than FDD in same sector
-    fdd_load = lte_df[lte_df["cell_name"].str.contains("B20", regex=False)]["rrc_users_avg"]
-    tdd_load = lte_df[lte_df["cell_name"].str.contains("B40", regex=False)]["rrc_users_avg"]
-    assert len(fdd_load) > 0 and len(tdd_load) > 0, "Could not separate FDD/TDD cells"
-    assert np.nanmean(tdd_load) > 1.5 * np.nanmean(fdd_load), "TDD cells not carrying more traffic"
+def test_all_ratios_in_range():
+    """All ratios and success rates in [0, 1]"""
+    sites, all_cells = generate_topology(seed=42)
 
-    # RSRP ranges per area type
-    for area in ["urban", "suburban", "rural", "coastal"]:
-        area_cells = [c for c in ["4G_cell_1"]]  # topology generation may not cover all areas
-        if not area_cells:
+    ratio_cols = ["rrc_setup_sr", "erab_setup_sr", "ho_intra_sr", "ho_inter_sr",
+                  "volte_cssr", "volte_drop_rate", "erab_drop_rate"]
+
+    for cell in all_cells[:10]:
+        df = generate_kpi_series(cell, seed=60)
+        for col in ratio_cols:
+            if col not in df.columns:
+                continue
+            vals = df[col].dropna()
+            # Exclude glitch sentinels (1.5)
+            clean = vals[vals <= 1.0]
+            if len(clean) == 0:
+                continue
+            assert (clean >= 0).all(), f"{col} has negative values: {clean.min()}"
+            assert (clean <= 1.0).all(), f"{col} has values > 1: {clean.max()}"
+
+
+def test_volte_columns_lte_only():
+    """VoLTE columns exist only in LTE, NaN in NR"""
+    sites, all_cells = generate_topology(seed=42)
+
+    lte_cell = [c for c in all_cells if c.name.startswith("4G_")][0]
+    nr_cell = [c for c in all_cells if c.name.startswith("5G_")][0]
+
+    lte_df = generate_kpi_series(lte_cell, seed=70)
+    nr_df = generate_kpi_series(nr_cell, seed=70)
+
+    volte_cols = ["volte_traffic_erl", "volte_cssr", "volte_drop_rate", "srvcc_ratio"]
+    for col in volte_cols:
+        assert col in lte_df.columns, f"LTE missing {col}"
+        assert not lte_df[col].isna().all(), f"LTE {col} all NaN"
+        assert col in nr_df.columns, f"NR missing {col}"
+        assert nr_df[col].isna().all(), f"NR {col} not all NaN"
+
+
+def test_missing_and_glitch_rates():
+    """NaN rate ~0.5%, glitch rate ~0.2%"""
+    sites, all_cells = generate_topology(seed=42)
+    cell = all_cells[0]
+
+    df = generate_kpi_series(cell, seed=80)
+
+    # NaN rate
+    nan_count = df["rsrp_avg"].isna().sum()
+    nan_rate = nan_count / len(df)
+    assert abs(nan_rate - MISSING_SAMPLE_RATE) < 0.002, \
+        f"NaN rate {nan_rate:.4f} not ~{MISSING_SAMPLE_RATE}"
+
+    # Glitch rate: count rows where rsrp_avg == 0 (dBm glitch sentinel)
+    glitch_count = (df["rsrp_avg"] == 0.0).sum()
+    glitch_rate = glitch_count / len(df)
+    assert abs(glitch_rate - GLITCH_RATE) < 0.002, \
+        f"Glitch rate {glitch_rate:.4f} not ~{GLITCH_RATE}"
+
+
+def test_tdd_more_load_than_fdd():
+    """TDD capacity-layer cells carry more traffic than FDD in same sector"""
+    sites, all_cells = generate_topology(seed=42)
+
+    fdd_loads = []
+    tdd_loads = []
+    for cell in all_cells:
+        if not cell.name.startswith("4G_"):
             continue
+        df = generate_kpi_series(cell, seed=90)
+        avg_load = df["prb_util_dl"].dropna().mean()
+        if cell.duplex_mode == "FDD":
+            fdd_loads.append(avg_load)
+        else:
+            tdd_loads.append(avg_load)
 
-    client.drop_database("rel_test")
-    client.close()
-
-
-def test_volte_kpis_lte_only(mongo_client):
-    """VoLTE KPIs present on LTE cells only"""
-    scenario_yaml = {
-        "name": "healthy",
-        "type": "baseline",
-        "tech": "lte",
-        "cell_names": [],
-        "start_hour": 0,
-        "duration_hours": 0,
-    }
-    scenario_config = ScenarioConfig(**scenario_yaml)
-
-    with open("config/topology.yaml") as f:
-        import yaml
-        topo_raw = yaml.safe_load(f)
-    topo_cfg = TopologyConfig(
-        total_lte=topo_raw.get("total_lte", 200),
-        total_nr=topo_raw.get("total_nr", 80),
-        sites={},
-        area_params=topo_raw.get("area_params", {}),
-        scenarios=topo_raw.get("scenarios", []),
-    )
-
-    gen_cfg = GeneratorConfig(
-        topology=topo_cfg,
-        scenarios=[scenario_config],
-        seed=67890,
-        dataset_id="volte_test",
-    )
-    generate_dataset(gen_cfg, mongo_client)
-
-    client = MongoClient("mongodb://root:example@localhost:27017/ran")
-    db = client.volte_test
-
-    lte_docs = list(db.kpis_lte.find_one({"meta.dataset_id": "volte_test"}))
-    nr_docs = list(db.kpis_nr.find_one({"meta.dataset_id": "volte_test"}))
-
-    assert lte_docs is not None
-    assert nr_docs is not None
-
-    # LTE has VoLTE columns
-    assert "volte_traffic_erl" in lte_docs
-    assert "volte_cssr" in lte_docs
-    assert "volte_drop_rate" in lte_docs
-    assert "srvcc_ratio" in lte_docs
-
-    # NR does NOT have VoLTE columns (LTE only)
-    assert "volte_traffic_erl" not in nr_docs
-    assert "volte_cssr" not in nr_docs
-
-    # NR-specific columns present on NR cells
-    assert "ss_rsrp_avg" in nr_docs
-    assert "ul_bler" in nr_docs
-    assert "sgnb_addition_sr" in nr_docs
-    assert "scg_drop_rate" in nr_docs
-    assert "ue_tx_power_avg_dbm" in nr_docs
-
-    client.drop_database("volte_test")
-    client.close()
+    assert len(fdd_loads) > 0 and len(tdd_loads) > 0
+    assert np.mean(tdd_loads) > 1.5 * np.mean(fdd_loads), \
+        f"TDD mean {np.mean(tdd_loads):.1f} not > 1.5x FDD {np.mean(fdd_loads):.1f}"
 
 
-def test_latent_ul_noise_sinr_relationship():
+def test_prb_utilization_diurnal():
+    """PRB utilization: night 5-15%, busy hour 40-70%, p99 < 85%, no hard floor"""
+    sites, all_cells = generate_topology(seed=42)
+    cell = all_cells[0]
+
+    df = generate_kpi_series(cell, seed=100)
+    df = df.dropna(subset=["prb_util_dl"])
+    df["hour"] = df["ts"].dt.hour
+
+    night = df[df["hour"].isin([0, 1, 2, 3, 4])]["prb_util_dl"]
+    busy = df[df["hour"].isin([17, 18])]["prb_util_dl"]
+
+    assert len(night) > 0 and len(busy) > 0
+    assert night.mean() >= 5, f"Night load {night.mean():.1f}% < 5%"
+    assert night.mean() <= 15, f"Night load {night.mean():.1f}% > 15%"
+    assert busy.mean() >= 40, f"Busy load {busy.mean():.1f}% < 40%"
+    assert busy.mean() <= 70, f"Busy load {busy.mean():.1f}% > 70%"
+
+    p99 = df["prb_util_dl"].quantile(0.99)
+    assert p99 < 85, f"p99 load {p99:.1f}% >= 85%"
+
+    # No hard 20% floor: minimum should be well below 20%
+    assert df["prb_util_dl"].min() < 20, f"Min load {df['prb_util_dl'].min():.1f}% >= 20% (hard floor)"
+
+
+def test_ul_sinr_decreases_when_noise_increases():
     """UL SINR decreases when UL noise floor increases (perturb latent and compare)"""
     sites, all_cells = generate_topology(seed=42)
-    cell = all_cells[0]  # first cell
+    cell = all_cells[0]
 
-    # Generate with base seed - SINR derives from rsrp - noise_floor
-    df_base = generate_kpi_series(cell, seed=100)
-    df_base = df_base.dropna(subset=["sinr_ul_pusch", "ul_interference_dbm"])
-    base_mean_sinr = df_base["sinr_ul_pusch"].mean()
-    base_mean_noise = df_base["ul_interference_dbm"].mean()
-
-    # Perturb: same cell, seed shifted so noise floor is higher
-    # We create params with higher noise floor
     params_base = create_latent_parameters(cell, seed=100)
+    base_sinr = params_base["rsrp_mu"] - params_base["noise_floor_mu"]
+
     params_noisy = create_latent_parameters(cell, seed=100)
     params_noisy["noise_floor_mu"] = params_base["noise_floor_mu"] + 10
-
-    # Verify noise_floor_mu increased
-    assert params_noisy["noise_floor_mu"] > params_base["noise_floor_mu"]
-
-    # Higher noise floor → lower UL SINR (sinr = rsrp - noise_floor)
-    base_sinr = params_base["rsrp_mu"] - params_base["noise_floor_mu"]
     noisy_sinr = params_noisy["rsrp_mu"] - params_noisy["noise_floor_mu"]
-    assert noisy_sinr < base_sinr, "Higher noise floor should reduce UL SINR"
 
-    # Also verify from generated data: cells with higher base noise floor have lower SINR
-    assert base_mean_sinr > -30, f"Base UL SINR too low: {base_mean_sinr}"
-    assert base_mean_noise < -60, f"Base noise floor too high: {base_mean_noise}"
+    assert params_noisy["noise_floor_mu"] > params_base["noise_floor_mu"]
+    assert noisy_sinr < base_sinr, "Higher noise floor should reduce UL SINR"

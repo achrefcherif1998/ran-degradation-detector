@@ -3,81 +3,267 @@ total_lte: 200
 total_nr: 80
 area_params:
   urban:
-    rsrp_base: -45
-    rsrp_std: 8
-    sinr_base: 15
+    rsrp_base: -85
+    rsrp_std: 6
+    sinr_base: 10
     sinr_std: 5
-    noise_floor_base: -95
-    noise_floor_std: 5
-    load_factor: 0.8
+    noise_floor_base: -100
+    noise_floor_std: 4
+    load_factor: 0.45
     diurnal_shape:
-      0: 0.8
-      6: 1.2
-      12: 0.8
-      18: 1.0
-      24: 0.8
+      0: 0.3
+      1: 0.28
+      2: 0.26
+      3: 0.26
+      4: 0.3
+      5: 0.35
+      6: 0.45
+      7: 0.65
+      8: 0.85
+      9: 0.95
+      10: 1.0
+      11: 1.05
+      12: 1.05
+      13: 1.05
+      14: 1.0
+      15: 0.95
+      16: 1.0
+      17: 1.15
+      18: 1.1
+      19: 0.95
+      20: 0.8
+      21: 0.65
+      22: 0.55
+      23: 0.45
     tdd_load_multiplier: 2.0
     coastal_interference_factor: 3.0
   suburban:
-    rsrp_base: 50
-    rsrp_std: 6
-    sinr_base: 18
+    rsrp_base: -90
+    rsrp_std: 5
+    sinr_base: 12
     sinr_std: 4
-    noise_floor_base: -100
+    noise_floor_base: -104
     noise_floor_std: 4
-    load_factor: 0.6
+    load_factor: 0.38
     diurnal_shape:
-      0: 0.7
-      6: 1.3
-      12: 0.7
-      18: 1.1
-      24: 0.7
+      0: 0.28
+      1: 0.26
+      2: 0.25
+      3: 0.25
+      4: 0.28
+      5: 0.32
+      6: 0.4
+      7: 0.6
+      8: 0.75
+      9: 0.85
+      10: 0.9
+      11: 0.95
+      12: 0.95
+      13: 0.95
+      14: 0.9
+      15: 0.85
+      16: 0.9
+      17: 1.05
+      18: 1.0
+      19: 0.85
+      20: 0.7
+      21: 0.6
+      22: 0.5
+      23: 0.4
     tdd_load_multiplier: 2.0
     coastal_interference_factor: 3.0
   rural:
-    rsrp_base: 55
-    rsrp_std: 5
-    sinr_base: 20
+    rsrp_base: -95
+    rsrp_std: 4
+    sinr_base: 14
     sinr_std: 3
-    noise_floor_base: -105
+    noise_floor_base: -108
     noise_floor_std: 3
-    load_factor: 0.4
+    load_factor: 0.3
     diurnal_shape:
-      0: 0.6
-      6: 1.4
-      12: 0.6
-      18: 1.2
-      24: 0.6
+      0: 0.25
+      1: 0.24
+      2: 0.23
+      3: 0.23
+      4: 0.25
+      5: 0.28
+      6: 0.35
+      7: 0.5
+      8: 0.65
+      9: 0.75
+      10: 0.8
+      11: 0.85
+      12: 0.85
+      13: 0.85
+      14: 0.8
+      15: 0.75
+      16: 0.8
+      17: 0.9
+      18: 0.85
+      19: 0.75
+      20: 0.6
+      21: 0.5
+      22: 0.4
+      23: 0.35
     tdd_load_multiplier: 2.0
     coastal_interference_factor: 3.0
   coastal:
-    rsrp_base: 48
-    rsrp_std: 7
-    sinr_base: 14
+    rsrp_base: -88
+    rsrp_std: 6
+    sinr_base: 10
     sinr_std: 5
-    noise_floor_base: -92
-    noise_floor_std: 6
-    load_factor: 0.7
+    noise_floor_base: -96
+    noise_floor_std: 5
+    load_factor: 0.42
     diurnal_shape:
-      0: 0.9
-      6: 1.1
-      12: 0.9
+      0: 0.28
+      1: 0.26
+      2: 0.25
+      3: 0.25
+      4: 0.28
+      5: 0.32
+      6: 0.4
+      7: 0.6
+      8: 0.75
+      9: 0.85
+      10: 0.9
+      11: 0.95
+      12: 0.95
+      13: 0.95
+      14: 0.9
+      15: 0.85
+      16: 0.9
+      17: 1.05
       18: 1.0
-      24: 0.9
+      19: 0.85
+      20: 0.7
+      21: 0.6
+      22: 0.5
+      23: 0.4
     tdd_load_multiplier: 2.0
     coastal_interference_factor: 3.0
 sites:
   site_1:
-    area_type: urban
-    distance_to_coast_km: 5
-    # Cells will be generated programmatically
+    area_type: coastal
+    distance_to_coast_km: 2.5
   site_2:
-    area_type: suburban
-    distance_to_coast_km: 8
+    area_type: coastal
+    distance_to_coast_km: 4.0
   site_3:
+    area_type: coastal
+    distance_to_coast_km: 1.0
+  site_4:
+    area_type: suburban
+    distance_to_coast_km: 8.0
+  site_5:
+    area_type: suburban
+    distance_to_coast_km: 12.0
+  site_6:
     area_type: rural
-    distance_to_coast_km: 15
-  scenarios:
+    distance_to_coast_km: 18.0
+  site_7:
+    area_type: rural
+    distance_to_coast_km: 25.0
+  site_8:
+    area_type: rural
+    distance_to_coast_km: 32.0
+  site_9:
+    area_type: suburban
+    distance_to_coast_km: 10.0
+  site_10:
+    area_type: coastal
+    distance_to_coast_km: 3.0
+  site_11:
+    area_type: coastal
+    distance_to_coast_km: 5.0
+  site_12:
+    area_type: suburban
+    distance_to_coast_km: 14.0
+  site_13:
+    area_type: rural
+    distance_to_coast_km: 20.0
+  site_14:
+    area_type: rural
+    distance_to_coast_km: 28.0
+  site_15:
+    area_type: rural
+    distance_to_coast_km: 35.0
+  site_16:
+    area_type: suburban
+    distance_to_coast_km: 9.0
+  site_17:
+    area_type: coastal
+    distance_to_coast_km: 2.0
+  site_18:
+    area_type: coastal
+    distance_to_coast_km: 6.0
+  site_19:
+    area_type: suburban
+    distance_to_coast_km: 11.0
+  site_20:
+    area_type: rural
+    distance_to_coast_km: 22.0
+  site_21:
+    area_type: rural
+    distance_to_coast_km: 30.0
+  site_22:
+    area_type: rural
+    distance_to_coast_km: 38.0
+  site_23:
+    area_type: suburban
+    distance_to_coast_km: 13.0
+  site_24:
+    area_type: coastal
+    distance_to_coast_km: 3.5
+  site_25:
+    area_type: coastal
+    distance_to_coast_km: 4.5
+  site_26:
+    area_type: suburban
+    distance_to_coast_km: 15.0
+  site_27:
+    area_type: rural
+    distance_to_coast_km: 24.0
+  site_28:
+    area_type: rural
+    distance_to_coast_km: 33.0
+  site_29:
+    area_type: rural
+    distance_to_coast_km: 39.0
+  site_30:
+    area_type: suburban
+    distance_to_coast_km: 7.0
+  site_31:
+    area_type: coastal
+    distance_to_coast_km: 1.5
+  site_32:
+    area_type: coastal
+    distance_to_coast_km: 5.5
+  site_33:
+    area_type: suburban
+    distance_to_coast_km: 16.0
+  site_34:
+    area_type: rural
+    distance_to_coast_km: 26.0
+  site_35:
+    area_type: rural
+    distance_to_coast_km: 34.0
+  site_36:
+    area_type: rural
+    distance_to_coast_km: 40.0
+  site_37:
+    area_type: suburban
+    distance_to_coast_km: 6.0
+  site_38:
+    area_type: coastal
+    distance_to_coast_km: 3.0
+  site_39:
+    area_type: coastal
+    distance_to_coast_km: 4.0
+  site_40:
+    area_type: suburban
+    distance_to_coast_km: 17.0
+scenarios:
   - name: healthy
     type: baseline
     tech: "lte"

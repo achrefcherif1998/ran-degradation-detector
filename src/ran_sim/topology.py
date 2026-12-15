@@ -15,13 +15,29 @@ def _load_topology_config() -> Dict:
         return yaml.safe_load(f)
 
 
-# Coast bearing (toward Sicily / Italy, north-east)
-_COAST_BEARING_DEG = float(np.degrees(math.atan2(0.5, 1.0)))  # ~26.6 deg
+# Coast geometry: Cap Bon-like peninsula in north-east Tunisia.
+# Peninsula spans roughly lat 37.3-37.5, lon 11.0-11.25 (about 25 x 25 km).
+# Coast faces north-east toward Sicily/Italy.
+# All sites within ~45 km of coast; coastal sites within ~5 km.
+_COAST_LAT = 37.55
+_COAST_LON = 11.30
 
 
-def _facing_sea(azimuth: float) -> bool:
+def _bearing_to_coast(lat: float, lon: float) -> float:
+    """Bearing (degrees) from a point to the coast reference point."""
+    lat1, lon1 = math.radians(lat), math.radians(lon)
+    lat2, lon2 = math.radians(_COAST_LAT), math.radians(_COAST_LON)
+    dlon = lon2 - lon1
+    y = math.sin(dlon) * math.cos(lat2)
+    x = math.cos(lat1) * math.sin(lat2) - math.sin(lat1) * math.cos(lat2) * math.cos(dlon)
+    brng = math.degrees(math.atan2(y, x))
+    return (brng + 360) % 360
+
+
+def _facing_sea(azimuth: float, lat: float, lon: float) -> bool:
     """True if cell azimuth points toward the coast (within 45 degrees)."""
-    diff = abs((azimuth - _COAST_BEARING_DEG + 180) % 360 - 180)
+    bearing = _bearing_to_coast(lat, lon)
+    diff = abs((azimuth - bearing + 180) % 360 - 180)
     return diff < 45
 
 
@@ -45,14 +61,24 @@ def generate_topology(seed: int = 42) -> Tuple[Dict[str, SiteConfig], List[CellC
     sites: Dict[str, SiteConfig] = {}
     all_cells: List[CellConfig] = []
 
-    # Create 40 sites with geographic spread
+    # Create 40 sites spread over Cap Bon peninsula (~100 km across)
+    # Site positions: lat 37.35-37.52, lon 11.05-11.25
     for site_num in range(1, 41):
         site_name = f"site_{site_num}"
-        site_lat = 37.0 + (site_num - 1) * 0.2
+        site_lat = 37.35 + (site_num - 1) * 0.005  # 37.35 to 37.54
+        site_lon = 11.05 + (site_num - 1) * 0.005  # 11.05 to 11.24
+        dist = Position.distance(site_lat, site_lon, _COAST_LAT, _COAST_LON)
+        # Area type: coastal if within 8 km, suburban/rural inland
+        if dist <= 5:
+            area_type = "coastal"
+        elif dist <= 15:
+            area_type = "suburban"
+        else:
+            area_type = "rural"
         sites[site_name] = SiteConfig(
             name=site_name,
-            area_type="urban",
-            distance_to_coast_km=Position.distance(site_lat, 10.0, 37.5, 10.5),
+            area_type=area_type,
+            distance_to_coast_km=dist,
             cells_lte=[],
             cells_nr=[],
         )
@@ -61,6 +87,8 @@ def generate_topology(seed: int = 42) -> Tuple[Dict[str, SiteConfig], List[CellC
     fdd_idx = 0
     for site_num in range(1, 41):
         site_name = f"site_{site_num}"
+        site_lat = 37.35 + (site_num - 1) * 0.005
+        site_lon = 11.05 + (site_num - 1) * 0.005
         for sector in range(3):
             fdd_idx += 1
             azimuth = rng.uniform(0, 360)
@@ -73,13 +101,11 @@ def generate_topology(seed: int = 42) -> Tuple[Dict[str, SiteConfig], List[CellC
                 band="B20",
                 azimuth=azimuth,
                 tilt=rng.uniform(5, 15),
-                lat=37.0 + (site_num - 1) * 0.2 + rng.uniform(-0.05, 0.05),
-                lon=10.0 + rng.uniform(-0.05, 0.05),
-                area_type="urban",
-                distance_to_coast_km=Position.distance(
-                    37.0 + (site_num - 1) * 0.2, 10.0, 37.5, 10.5
-                ),
-                facing_sea=_facing_sea(azimuth),
+                lat=site_lat + rng.uniform(-0.01, 0.01),
+                lon=site_lon + rng.uniform(-0.01, 0.01),
+                area_type=sites[site_name].area_type,
+                distance_to_coast_km=Position.distance(site_lat, site_lon, _COAST_LAT, _COAST_LON),
+                facing_sea=_facing_sea(azimuth, site_lat, site_lon),
                 neighbors=[],
             )
             all_cells.append(cell)
@@ -88,6 +114,9 @@ def generate_topology(seed: int = 42) -> Tuple[Dict[str, SiteConfig], List[CellC
     # --- LTE TDD cells: 2 per site × 40 sites = 80 ---
     tdd_idx = 0
     for site_num in range(1, 41):
+        site_name = f"site_{site_num}"
+        site_lat = 37.35 + (site_num - 1) * 0.005
+        site_lon = 11.05 + (site_num - 1) * 0.005
         for _j in range(2):  # 2 TDD cells per site = 80 total
             tdd_idx += 1
             cell_name = f"4G_cell_{120 + tdd_idx}"
@@ -102,13 +131,11 @@ def generate_topology(seed: int = 42) -> Tuple[Dict[str, SiteConfig], List[CellC
                 band="B40",
                 azimuth=azimuth,
                 tilt=rng.uniform(5, 15),
-                lat=37.0 + (site_num - 1) * 0.2 + rng.uniform(-0.05, 0.05),
-                lon=10.0 + rng.uniform(-0.05, 0.05),
-                area_type="urban",
-                distance_to_coast_km=Position.distance(
-                    37.0 + (site_num - 1) * 0.2, 10.0, 37.5, 10.5
-                ),
-                facing_sea=_facing_sea(azimuth),
+                lat=site_lat + rng.uniform(-0.01, 0.01),
+                lon=site_lon + rng.uniform(-0.01, 0.01),
+                area_type=sites[site_name].area_type,
+                distance_to_coast_km=Position.distance(site_lat, site_lon, _COAST_LAT, _COAST_LON),
+                facing_sea=_facing_sea(azimuth, site_lat, site_lon),
                 neighbors=[],
             )
             all_cells.append(cell)
@@ -129,6 +156,8 @@ def generate_topology(seed: int = 42) -> Tuple[Dict[str, SiteConfig], List[CellC
         band = "n28" if duplex == "FDD" else "n78"
         azimuth = rng.uniform(0, 360)
         site_num = int(site_name.split("_")[1])
+        site_lat = 37.35 + (site_num - 1) * 0.005
+        site_lon = 11.05 + (site_num - 1) * 0.005
         cell = CellConfig(
             name=f"5G_cell_{nr_idx}",
             site=site_name,
@@ -138,13 +167,11 @@ def generate_topology(seed: int = 42) -> Tuple[Dict[str, SiteConfig], List[CellC
             band=band,
             azimuth=azimuth,
             tilt=rng.uniform(8, 18),
-            lat=37.0 + (site_num - 1) * 0.2 + rng.uniform(-0.05, 0.05),
-            lon=10.0 + rng.uniform(-0.05, 0.05),
-            area_type="urban",
-            distance_to_coast_km=Position.distance(
-                37.0 + (site_num - 1) * 0.2, 10.0, 37.5, 10.5
-            ),
-            facing_sea=_facing_sea(azimuth),
+            lat=site_lat + rng.uniform(-0.01, 0.01),
+            lon=site_lon + rng.uniform(-0.01, 0.01),
+            area_type=sites[site_name].area_type,
+            distance_to_coast_km=Position.distance(site_lat, site_lon, _COAST_LAT, _COAST_LON),
+            facing_sea=_facing_sea(azimuth, site_lat, site_lon),
             anchor_lte_cell=f"4G_cell_{(site_num - 1) * 3 + sector + 1}",
             neighbors=[],
         )
@@ -223,7 +250,7 @@ def create_latent_parameters(cell: CellConfig, seed: int) -> Dict:
         noise_floor_mu += rng.normal(0, area_params["coastal_interference_factor"])
     noise_floor_mu = np.clip(noise_floor_mu, -120, -70)
 
-    base_load = area_params["load_factor"] * (0.6 if cell.duplex_mode == "TDD" else 0.4)
+    base_load = area_params["load_factor"]
     base_load = np.clip(base_load, 0.1, 0.9)
 
     diurnal_mult = generate_diurnal_multiplier(cell.area_type)
@@ -237,4 +264,5 @@ def create_latent_parameters(cell: CellConfig, seed: int) -> Dict:
         "noise_floor_sigma": area_params["noise_floor_std"] * 0.3,
         "base_load": base_load,
         "diurnal_mult": diurnal_mult,
+        "tdd_load_multiplier": area_params["tdd_load_multiplier"],
     }
