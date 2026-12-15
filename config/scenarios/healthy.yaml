@@ -1,0 +1,7 @@
+name: healthy
+type: baseline
+tech: "lte"
+cell_names: []
+start_hour: 0
+duration_hours: 0
+parameters: {}

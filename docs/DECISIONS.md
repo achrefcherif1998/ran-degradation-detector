@@ -1,24 +1,22 @@
 # Design Decisions
 
 ## Milestone 0 Decisions
+- Repository structure: Docker-first with clear separation of concerns
+- Database: MongoDB 7 time-series collections
+- Config: Pydantic models for type safety
+- Testing: pytest with smoke test
+- CI: GitHub Actions lint and tests
 
-- **Repository Structure**: Docker-first development with clear separation of concerns. Each major component has its own Python package (`src/ran_sim`, `src/ran_detect`, etc.)
-- **Database**: MongoDB 7 with time-series collections for KPI data, using the `timeField` and `metaField` configuration for efficient querying.
-- **Configuration**: Pydantic models for all configuration objects to ensure type safety.
-- **Testing**: pytest for unit tests, with a smoke test for the baseline generator.
-- **Linting**: ruff for code quality, mypy for type checking.
-- **CI**: GitHub Actions running lint and tests on every push/PR.
+## Milestone 1 Decisions
+- **Latent Variable Model**: All KPIs derived from underlying physical variables (users, path loss, noise floor) rather than independent sampling
+- **Vectorization**: NumPy operations across all cells/times simultaneously where possible
+- **Parameter Storage**: All baseline parameters moved to config/topology.yaml
+- **Determinism**: Single seed controls all random processes via numpy's random generator
+- **Topology Generation**: Exact counts enforced via validation function
 
 ## Assumptions
-
-- MongoDB will be available in the CI environment for testing
-- Network connectivity for downloading Docker images
-- Sufficient disk space for MongoDB volume
-- Python 3.11 environment available
-
-## Next Steps
-
-- Implement topology builder in `src/ran_sim`
-- Create baseline KPI generator
-- Write smoke test for generator
-- Validate physical relationships in generated data
+- MongoDB available in CI environment
+- 42-day dataset ~201,600 LTE docs + 80,640 NR docs fits memory
+- Linear relationship between SINR and CQI for simplicity
+- TDD cells carry 2x traffic of FDD in same sector (per spec)
+- Coastal interference modeled as UL noise floor increase for facing_sea cells
