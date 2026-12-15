@@ -3,7 +3,7 @@ total_lte: 200
 total_nr: 80
 area_params:
   urban:
-    rsrp_base: 45
+    rsrp_base: -45
     rsrp_std: 8
     sinr_base: 15
     sinr_std: 5

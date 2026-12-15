@@ -5,7 +5,7 @@ import yaml
 from pymongo import MongoClient
 
 from .generator import generate_dataset
-from .models import GeneratorConfig, ScenarioConfig, TopologyConfig
+from .models import CellConfig, GeneratorConfig, ScenarioConfig, TopologyConfig
 
 
 def main():

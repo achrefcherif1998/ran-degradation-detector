@@ -42,7 +42,7 @@ class ScenarioConfig(BaseModel):
     cell_names: List[str]
     start_hour: int
     duration_hours: int
-    parameters: Dict[str, float]
+    parameters: Dict[str, float] = Field(default_factory=dict)
 
 
 class GeneratorConfig(BaseModel):
