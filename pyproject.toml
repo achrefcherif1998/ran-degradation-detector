@@ -1,0 +1,47 @@
+[project]
+name = "ran-degradation-detector"
+version = "0.1.0"
+description = "Synthetic 4G/5G cell KPI generator with rules-based degradation detection"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "pandas",
+    "scipy",
+    "statsmodels",
+    "scikit-learn",
+    "pydantic",
+    "pydantic-settings",
+    "pymongo",
+    "pyyaml",
+    "fastapi",
+    "uvicorn",
+    "streamlit",
+    "plotly",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-cov",
+    "ruff",
+    "mypy",
+    "jupyter",
+    "black",
+]
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.ruff]
+line-length = 100
+select = ["E", "F", "W", "B", "I", "N"]
+ignore = ["E501"]
+
+[tool.ruff.per-file-ignores]
+"tests/*" = ["E501", "B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = []
+addopts = ["-v", "--tb=short"]
