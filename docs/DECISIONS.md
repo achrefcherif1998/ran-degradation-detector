@@ -44,6 +44,28 @@
 - **Deviation sign**: Positive is worse, per `config/baseline.yaml`. Volumes, user counts, `ho_attempts` and VoLTE traffic are `neutral`: raw sign kept, no worse direction.
 - **Common mode**: Per-hour median z of the cell's technology and area type, excluding flagged cell-hours. Flags are an input; deciding what to flag belongs to the detector.
 
+## Deviations from SPEC.md
+
+SPEC sections 7-9 are copied unchanged from the original `AGENT_PROMPT.md`. Where the implementation differs:
+
+- **Pooled MAD** (section 8, layer 1). The spec reads as median and MAD per hour x day-type bucket. The median is per bucket; the MAD is pooled over +-2 hours and both day types, with small-sample corrections and a per-KPI floor. A weekend bucket has about 6 samples, and a MAD from 6 samples put ~5% of healthy cell-hours beyond 3 sigma.
+- **Scenario schema** (section 7, "Scenario YAML" and the injector table). The implemented schema is `src/ran_sim/scenarios.py`:
+
+  | | Spec | Implementation |
+  |---|---|---|
+  | Dataset block | `seed`, `days`, `warmup_days`, `topology` counts | adds `id` and `start` (a Monday); no `topology` key, counts come from `config/topology.yaml` |
+  | Scenario identity | none | every scenario has a unique `id`, which also keys its random stream |
+  | Target | `tech: 4G`, `cell: auto` | `tech: lte` or `nr` with selector fields, or `cells: [...]`; omitting `count` targets all matches |
+  | Duration | per scenario or implicit | every scenario has `params.duration_days`; abrupt ones also have `start_hour` |
+  | Benign events | one `benign_event` type with `kind` | two types, `stadium_spike` and `public_holiday`; both are labeled `benign_event` in `ground_truth` |
+  | Interference drift | `max_db`, `heat_wave` | `peak_db`, `heat: [low, high]`, explicit `spill` and `inland_decay_km` |
+  | Step change | `variant`, `magnitude`, `start_ts` | `tx_power_offset_db` and/or `bandwidth_factor`; onset from `start_day` + `start_hour` |
+  | Congestion | `growth_pct` | `peak_multiplier` applied within `hours` |
+  | Handover cluster | `pair`, `collision_type` | one target cell plus `failure_rate`; the confused cell is derived; PCI confusion only |
+  | Coverage hole | tilt or azimuth, `tilt_delta` | tilt only, `extra_downtilt_deg`; explicit neighbor load parameters |
+  | Stadium | users x3 for 3-5 hours, one-off | configurable `event_days`, `hours`, `peak_multiplier` |
+  | Public holiday | one day, all cells, `factor` | `duration_days` and `load_factor`; one entry per technology, so all cells takes two entries |
+
 ## Assumptions
 - MongoDB available in CI as a service container, and locally through Docker Compose
 - 42-day dataset ~201,600 LTE docs + 80,640 NR docs fits memory

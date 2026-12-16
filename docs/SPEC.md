@@ -66,7 +66,116 @@ NR (`kpis_nr`):
 - Radio: `ss_rsrp_avg`, `sinr_dl_avg`, `sinr_ul_pusch`, `ul_interference_dbm`, `ul_bler`, `ul_mcs_avg`
 - Load: `prb_util_dl`, `prb_util_ul`, `rrc_users_avg`, `dl_volume_gb`, `ul_volume_gb`
 
-## 7. API and dashboard
+## 7. Generator
+
+Latent variables drive KPIs through physical relationships:
+
+```
+users, traffic profile   ->  PRB utilization, volumes, VoLTE erlangs
+path loss / tx power     ->  RSRP, UE tx power
+UL noise floor           ->  UL interference, UL SINR -> MCS -> UL throughput
+DL interference          ->  DL SINR -> CQI -> DL throughput
+neighbor / PCI state     ->  HO success, drop rate, SRVCC ratio
+```
+
+Healthy baseline:
+1. Traffic: users = area-type base load x diurnal profile (night trough, morning ramp, evening busy hour) x weekday/weekend factor x per-cell capacity factor + autocorrelated noise. TDD capacity layers carry more traffic than FDD in the same sector.
+2. Radio: static RSRP baseline per area type with slow variation. DL SINR falls with load. UL noise has a floor with a small load-coupled term.
+3. Derived: SINR to CQI to MCS to spectral efficiency; throughput = f(spectral efficiency, free PRBs, active users). Accessibility, drop rate and HO success depend on SINR and RSRP margins. NR UE tx power follows open-loop power control (rises with path loss).
+4. VoLTE: erlangs scale with LTE users; `volte_cssr`, `volte_drop_rate`, `srvcc_ratio` depend on RSRP and SINR.
+5. Messiness: AR(1) noise, about 0.5% missing samples, occasional glitches.
+
+Injectors (each writes one `ground_truth` record with exact cells, start, end, severity):
+
+| Scenario | Latent variable | Shape | Parameters | Footprint |
+|---|---|---|---|---|
+| Interference drift | UL noise floor (optional DL interference) | Ramp over days, daily duct profile | `max_db`, `ramp_days`, `heat_wave`, `mitigation_day` | TDD coastal sea-facing cells, weaker spill on neighbors |
+| Step change | RS power drop or bandwidth cut | Abrupt, sustained | `variant`, `magnitude`, `start_ts` | One cell or one site |
+| Congestion | Busy-hour users multiplier | Slow growth, daily recurrence | `growth_pct`, `ramp_days` | One or a few cells |
+| Handover cluster | PCI collision or confusion on a neighbor pair | Immediate, persistent | `pair`, `collision_type` | Both cells and the relation |
+| Coverage hole | Path loss via tilt or azimuth change (logged in `change_log`) | Step | `tilt_delta`, `rsrp_loss_db` | Target cell; neighbors gain load with healthy radio |
+| Benign stadium event | Users spike x3 for 3-5 hours | One-off, full recovery | `cell`, `duration_h` | One cell |
+| Benign public holiday | Network-wide traffic profile shift | One day | `factor` | All cells |
+
+Duct interference profile (based on field experience: hot periods, rising from morning until 14:00, stable until 17:00, slowly decreasing to normal by night):
+
+```
+duct_db(t) = max_db * envelope(day) * shape(hour) * heat(day) * exposure(cell)
+shape(hour): 07-14h smooth rise 0->1; 14-17h plateau 1; 17-23h slow decay 1->0; 23-07h zero
+envelope(day): ramps over ramp_days then plateaus
+heat(day): random 0.7-1.2 per day (optional multi-day heat wave)
+exposure(cell): TDD only x facing_sea x decay with distance inland
+```
+Add about 1 hour day-to-day jitter on the rise time. `mitigation_day` ramps the interference back down.
+
+Scenario YAML:
+
+```yaml
+dataset:
+  seed: 42
+  days: 42
+  warmup_days: 21
+  topology: { sites: 40, lte_fdd: 120, lte_tdd: 80, nr_tdd: 60, nr_fdd: 20 }
+scenarios:
+  - type: interference_drift
+    target: { tech: 4G, duplex: TDD, area_type: coastal, count: 8, min_facing_sea: 0.6 }
+    start_day: 25
+    params: { max_db: 6, ramp_days: 5, heat_wave: false }
+  - type: coverage_hole
+    target: { tech: 4G, cell: auto }
+    start_day: 28
+    params: { tilt_delta: 3, rsrp_loss_db: 7 }
+  - type: benign_event
+    target: { tech: 4G, count: 2 }
+    start_day: 32
+    params: { kind: stadium, duration_h: 4, users_mult: 3 }
+```
+Scenarios may only start after the warm-up. Any parameter can be randomized in batch mode.
+
+Generator validation: diurnal-profile plots, KPI correlation matrix, and pytest assertions (SINR vs CQI monotonic, throughput bounded by PRB capacity, probabilities within [0, 1], sector-level TDD/FDD relationships).
+
+## 8. Detection engine
+
+Runs every 6 hours on a trailing 72-hour window with 7 days of context.
+
+Layer 1, baseline and deviation:
+- Baseline per cell and KPI: hour-of-day x day-type (weekday/weekend) buckets, median and MAD over rolling 14-21 days.
+- Exclude windows already flagged degraded from the rolling baseline.
+- Signed robust z-score `(x - median) / (1.4826 * MAD)` with a floor on MAD; sign set per KPI so positive always means worse.
+- Common-mode removal: subtract the network-wide median deviation per hour, per technology and area type.
+
+Layer 2, features per cell and window: magnitude (median deviation per KPI); time shape (step sharpness, Theil-Sen slope of daily peak-hour deviation, recovery flag, duration); part of day (morning, afternoon, evening, night deviation, afternoon-vs-night contrast, hour of deviation peak vs hour of load peak); load coupling (rank correlation of deviation with PRB utilization and users); cross-KPI patterns (for example RSRP stable but UL SINR down); context (neighbor share affected, same-site other-technology status, nearby `change_log` event, PCI relations, duplex, area type, `facing_sea`, share of VoLTE traffic on TDD cells).
+
+Layer 3, rules. Each evidence item is a soft ramp in [0, 1] (for example 0 at 2 sigma, 1 at 5 sigma). Per type:
+
+```
+score = gate * clip( sum(w_i * e_i) / sum(w_i) - sum(p_j * c_j), 0, 1 )
+```
+`gate` = minimum of must-have evidence; `e_i` supporting; `c_j` contradicting with penalty `p_j`. All weights, ramps and gates live in `config/rules_v1.yaml`.
+
+| Type | Must have | Supports | Contradicts |
+|---|---|---|---|
+| Interference drift | UL interference up, UL SINR down | RSRP stable, normal load, afternoon-concentrated, peak-hour deviation growing daily, TDD + coastal + sea-facing, neighbors same pattern, UL MCS and throughput down, NR UE tx power up | Load-coupled, RSRP down, abrupt onset |
+| Step change | Sharp single change point, sustained 24h or more | Several KPIs shift same hour, no recovery, load unchanged, nearby config change | Gradual ramp, recovers, strong diurnal modulation |
+| Congestion | PRB util DL up, user DL throughput down | Users up, deviation at load peak hour, strong load-throughput correlation, SINR normal, growth over days | SINR or RSRP down, short recovering spike, common-mode |
+| Handover cluster | HO success down on specific relations | PCI collision or mod-3 conflict on the pair, `erab_drop_rate` up, abrupt onset, both cells affected | Radio KPIs degraded, failures spread across all relations |
+| Coverage hole | RSRP down, DL SINR and CQI down | Tilt or azimuth change within 24h before onset, neighbor load up with healthy radio, `volte_cssr` down, `srvcc_ratio` up, step shape | RSRP stable, recovers, load-coupled |
+
+Benign guard: `benign_likelihood` (short duration, full recovery, load spike with healthy radio, or network-wide) multiplies severity down and tags the detection; benign items are hidden from the worklist by default.
+
+Severity = magnitude x persistence x traffic_weight (magnitude: bad-direction deviation of key KPIs normalized to 0-1; persistence: share of window hours beyond threshold; traffic_weight: users and volume percentile).
+
+Evidence strings are generated from the evidence items that fired, for example `UL interference +5.8 sigma, afternoon-only, slope +0.9 dB/day, RSRP within 1 sigma`.
+
+Calibration: isotonic regression against ground truth, reliability curve and Brier score, produced in the evaluation milestone.
+
+## 9. Evaluation
+
+Metrics: event recall per type; precision and false alarms per 100 cells per week; detection delay in hours; precision@10 on weekly top-10 and Spearman correlation of severity with injected severity; per-type precision/recall with a multi-label confusion matrix; share of benign events kept off the worklist; reliability curve and Brier score.
+
+Protocol: dev set of 20 datasets (seeds 1-20) for tuning rules only; frozen held-out test set of 30 datasets (seeds 21-50) with different parameter ranges and a second traffic/noise model (different diurnal shape, heavier-tailed noise) that rules were never tuned on; stress tests (overlapping scenarios, 2x noise, 5% missing data, shorter warm-up, a duct event on a non-coastal cell as a hard negative); ablations (without common-mode removal, without part-of-day features, rules versus ML).
+
+## 10. API and dashboard
 
 FastAPI endpoints: `GET /datasets`, `GET /cells/{tech}`, `GET /kpis/{tech}/{cell_name}` (with baseline band), `GET /detections`, `GET /worklist`, `GET /correlation/{cell_name}`, `GET /ground_truth`, `GET /eval/runs`.
 
@@ -77,7 +186,7 @@ Streamlit + Plotly dashboard (reads through the API):
 - Map view: the synthetic peninsula with cells coloured by severity (OpenStreetMap tiles, no API token).
 - Evaluation page: metrics, confusion matrix, delay distribution, calibration curve.
 
-## 8. Repository layout and Docker
+## 11. Repository layout and Docker
 
 ```
 ran-degradation-detector/
@@ -94,6 +203,6 @@ ran-degradation-detector/
 
 Compose services: `mongo` (MongoDB 7, persistent volume), `generator` (one-shot job), `detector` (job writing `detections`), `api`, `dashboard`, and an `eval` profile for batch evaluation. `docker compose up` brings the stack up with a default dataset; `docker compose --profile eval up` runs the evaluation batch.
 
-## 9. Stack
+## 12. Stack
 
 Python 3.11, NumPy, pandas, SciPy, statsmodels, scikit-learn (final milestone), PyYAML, pydantic, pymongo, FastAPI, uvicorn, Streamlit, Plotly, pytest, ruff, GitHub Actions.
