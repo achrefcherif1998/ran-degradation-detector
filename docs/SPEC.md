@@ -48,6 +48,8 @@ detections        see below
 
 `detections` document: `dataset_id`, `tech`, `cell_name`, `window{start,end}`, `severity`, `scores{interference_drift, congestion, coverage_hole, step_change, handover_cluster}`, `benign_likelihood`, `evidence[]` (strings), `also_affects[]` (same-site other-technology cells), `scorer` (`rules_v1` or `ml_v1`).
 
+Use MongoDB 7 time-series collections for KPI data (`timeField: ts`, `metaField: meta`), with an index on `meta.dataset_id`.
+
 ## 5. Granularity and volume
 
 Hourly samples, 42 days per dataset (1,008 samples per cell): 21 days clean warm-up, then 21 days where scenarios may start. About 201,600 LTE and . 80,640 NR documents per dataset. Inject about 0.5% missing samples and occasional counter glitches.
@@ -65,6 +67,9 @@ LTE (`kpis_lte`):
 NR (`kpis_nr`):
 - Radio: `ss_rsrp_avg`, `sinr_dl_avg`, `sinr_ul_pusch`, `ul_interference_dbm`, `ul_bler`, `ul_mcs_avg`
 - Load: `prb_util_dl`, `prb_util_ul`, `rrc_users_avg`, `dl_volume_gb`, `ul_volume_gb`
+- Throughput: `user_dl_tput_mbps`, `user_ul_tput_mbps`
+- EN-DC: `sgnb_addition_sr`, `scg_drop_rate`
+- Power: `ue_tx_power_avg_dbm`
 
 ## 7. Generator
 
