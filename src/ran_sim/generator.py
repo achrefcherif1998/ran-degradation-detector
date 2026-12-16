@@ -1,6 +1,6 @@
 import zlib
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Tuple
+from datetime import date, datetime, timezone
+from typing import Any, Dict, List, Mapping, Tuple
 
 import numpy as np
 import pandas as pd
@@ -66,6 +66,8 @@ def generate_kpi_series(
     hours: int = 1008,
     *,
     day_seed: int | None = None,
+    start: date | str = "2024-01-01",
+    ul_noise_offset_db: float | np.ndarray = 0.0,
     rsrp_offset_db: float | np.ndarray = 0.0,
     load_multiplier: float | np.ndarray = 1.0,
 ) -> pd.DataFrame:
@@ -88,13 +90,15 @@ def generate_kpi_series(
 
     - rsrp_offset_db: added to path loss (negative = coverage loss). Propagates to
       DL and UL SINR, CQI, UL MCS, throughput and the reliability KPIs.
+    - ul_noise_offset_db: added to the UL noise floor (positive = more interference).
+      Propagates to UL SINR, UL MCS, UL user throughput and UL volume. Nothing else.
     - load_multiplier: scales offered load. Propagates to users, PRB utilization,
       volume and per-user throughput.
     """
     params = create_latent_parameters(cell, seed)
     rng = np.random.default_rng(seed)
 
-    timestamps = pd.date_range(start="2024-01-01", periods=hours, freq="h")
+    timestamps = pd.date_range(start=start, periods=hours, freq="h")
 
     # --- Latent variables ---
     # Base diurnal: night low (~0.6), busy hour high (~1.4)
@@ -146,7 +150,9 @@ def generate_kpi_series(
     )
 
     noise_floor = np.clip(
-        params["noise_floor_mu"] + rng.normal(0, params["noise_floor_sigma"], hours),
+        params["noise_floor_mu"]
+        + rng.normal(0, params["noise_floor_sigma"], hours)
+        + ul_noise_offset_db,
         -120,
         -70,
     )
@@ -317,11 +323,18 @@ def generate_kpi_series(
     return pd.DataFrame(data)
 
 
-def generate_all_dataframes(config: GeneratorConfig) -> Tuple[pd.DataFrame, pd.DataFrame]:
+def generate_all_dataframes(
+    config: GeneratorConfig,
+    *,
+    start: date | str = "2024-01-01",
+    hooks: Mapping[str, Mapping[str, np.ndarray]] | None = None,
+) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Pure function: generate DataFrames for all cells, no pymongo.
 
-    Returns (kpis_lte_df, kpis_nr_df).
+    Returns (kpis_lte_df, kpis_nr_df). `hooks` maps a cell name to the injection keyword
+    arguments for that cell; cells without an entry are generated healthy.
     """
+    hooks = hooks or {}
     sites, all_cells = generate_topology(seed=config.seed)
     validate_topology(sites, all_cells)
 
@@ -330,7 +343,10 @@ def generate_all_dataframes(config: GeneratorConfig) -> Tuple[pd.DataFrame, pd.D
     for site in sites.values():
         for cell in site.cells_lte:
             cell_seed = (config.seed + zlib.crc32(cell.name.encode())) % 2**31
-            df = generate_kpi_series(cell, seed=cell_seed, day_seed=config.seed)
+            df = generate_kpi_series(
+                cell, seed=cell_seed, day_seed=config.seed, start=start,
+                **hooks.get(cell.name, {}),  # type: ignore[arg-type]
+            )
             df["site"] = cell.site
             df["area_type"] = cell.area_type
             df["duplex_mode"] = cell.duplex_mode
@@ -338,7 +354,10 @@ def generate_all_dataframes(config: GeneratorConfig) -> Tuple[pd.DataFrame, pd.D
             lte_docs.extend(df.to_dict("records"))
         for cell in site.cells_nr:
             cell_seed = (config.seed + zlib.crc32(cell.name.encode())) % 2**31
-            df = generate_kpi_series(cell, seed=cell_seed, day_seed=config.seed)
+            df = generate_kpi_series(
+                cell, seed=cell_seed, day_seed=config.seed, start=start,
+                **hooks.get(cell.name, {}),  # type: ignore[arg-type]
+            )
             df["site"] = cell.site
             df["area_type"] = cell.area_type
             df["duplex_mode"] = cell.duplex_mode

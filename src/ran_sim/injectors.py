@@ -1,0 +1,214 @@
+"""Turn a scenario file into per-cell latent hooks plus ground_truth and change_log records.
+
+Injectors only build inputs for `generate_kpi_series`. They never see or edit output KPIs.
+"""
+import math
+import zlib
+from dataclasses import dataclass, field
+from datetime import datetime, time, timedelta, timezone
+from typing import Any, Dict, List, Sequence
+
+import numpy as np
+
+from .models import CellConfig
+from .scenarios import (
+    CellTarget,
+    DatasetSpec,
+    InterferenceDrift,
+    Scenario,
+    ScenarioFile,
+)
+
+# A UL noise rise of this many dB counts as severity 1.
+DRIFT_FULL_SEVERITY_DB = 20.0
+
+
+@dataclass
+class Injections:
+    # cell name -> keyword arguments for generate_kpi_series (one value per hour)
+    hooks: Dict[str, Dict[str, np.ndarray]] = field(default_factory=dict)
+    ground_truth: List[Dict[str, Any]] = field(default_factory=list)
+    change_log: List[Dict[str, Any]] = field(default_factory=list)
+
+
+def _midnight(dataset: DatasetSpec, day: int) -> datetime:
+    return datetime.combine(dataset.start + timedelta(days=day), time(), tzinfo=timezone.utc)
+
+
+def _tech(cell_name: str) -> str:
+    return "lte" if cell_name.startswith("4G_") else "nr"
+
+
+def _rng(dataset: DatasetSpec, scenario: Scenario) -> np.random.Generator:
+    # Keyed by scenario id, so adding or removing one scenario does not reshuffle the others.
+    return np.random.default_rng([dataset.seed, zlib.crc32(scenario.id.encode())])
+
+
+def _resolve_targets(
+    scenario: Scenario, cells: Sequence[CellConfig], rng: np.random.Generator
+) -> List[CellConfig]:
+    by_name = {c.name: c for c in cells}
+    target = scenario.target
+    if isinstance(target, CellTarget):
+        unknown = sorted(set(target.cells) - set(by_name))
+        if unknown:
+            raise ValueError(f"{scenario.id}: unknown cells {unknown}")
+        chosen = [by_name[n] for n in sorted(set(target.cells))]
+        if len({_tech(c.name) for c in chosen}) > 1:
+            raise ValueError(f"{scenario.id}: one scenario targets one technology")
+        return chosen
+
+    eligible = sorted(
+        (
+            c for c in cells
+            if _tech(c.name) == target.tech
+            and target.duplex in (None, c.duplex_mode)
+            and target.area_type in (None, c.area_type)
+            and c.facing_sea >= target.min_facing_sea
+        ),
+        key=lambda c: c.name,
+    )
+    if len(eligible) < target.count:
+        raise ValueError(
+            f"{scenario.id}: {target.count} cells requested but only {len(eligible)} eligible"
+        )
+    picked = sorted(rng.choice(len(eligible), size=target.count, replace=False))
+    return [eligible[i] for i in picked]
+
+
+def _envelope(dataset: DatasetSpec, scenario: Scenario) -> np.ndarray:
+    """Per-day factor: 0 outside the window, linear ramp to 1 over ramp_days inside it."""
+    p = scenario.params
+    env = np.zeros(dataset.days)
+    k = np.arange(p.duration_days)
+    env[scenario.start_day : scenario.start_day + p.duration_days] = np.minimum(
+        1.0, (k + 1) / p.ramp_days
+    )
+    return env
+
+
+def duct_shape(hour: np.ndarray) -> np.ndarray:
+    """Daytime duct profile, 0-1: rise 07-14h, plateau 14-17h, decay 17-23h, zero overnight."""
+    h = np.asarray(hour, dtype=float)
+    out = np.zeros_like(h)
+    rise = (h > 7) & (h < 14)
+    out[rise] = 0.5 - 0.5 * np.cos(math.pi * (h[rise] - 7) / 7)
+    out[(h >= 14) & (h <= 17)] = 1.0
+    decay = (h > 17) & (h < 23)
+    out[decay] = 0.5 + 0.5 * np.cos(math.pi * (h[decay] - 17) / 6)
+    return out
+
+
+def _add_hook(inj: Injections, cell: str, name: str, values: np.ndarray) -> None:
+    hooks = inj.hooks.setdefault(cell, {})
+    if name not in hooks:
+        hooks[name] = values.copy()
+    elif name == "load_multiplier":
+        hooks[name] = hooks[name] * values
+    else:
+        hooks[name] = hooks[name] + values
+
+
+def _record(
+    dataset: DatasetSpec,
+    scenario: Scenario,
+    cell_severity: Dict[str, float],
+    spill_cells: Dict[str, float],
+) -> Dict[str, Any]:
+    names = sorted(cell_severity)
+    return {
+        "dataset_id": dataset.id,
+        "scenario_id": scenario.id,
+        "scenario_type": scenario.type,
+        "label": "degradation",
+        "tech": _tech(names[0]),
+        "cell_names": names,
+        "start": _midnight(dataset, scenario.start_day),
+        "end": _midnight(dataset, scenario.start_day + scenario.params.duration_days),
+        "severity": max(cell_severity.values()),
+        "cell_severity": {n: cell_severity[n] for n in names},
+        "spill_cells": {n: spill_cells[n] for n in sorted(spill_cells)},
+        "params": scenario.params.model_dump(mode="json"),
+    }
+
+
+def _inject_interference_drift(
+    inj: Injections,
+    dataset: DatasetSpec,
+    scenario: InterferenceDrift,
+    cells: Sequence[CellConfig],
+) -> None:
+    p = scenario.params
+    rng = _rng(dataset, scenario)
+    targets = _resolve_targets(scenario, cells, rng)
+    not_tdd = [c.name for c in targets if c.duplex_mode != "TDD"]
+    if not_tdd:
+        raise ValueError(f"{scenario.id}: interference_drift targets TDD cells only, got {not_tdd}")
+
+    # Weather is regional: heat and timing are drawn once per day and shared by all cells.
+    heat = rng.uniform(*p.heat, dataset.days)
+    jitter = rng.uniform(-p.jitter_h, p.jitter_h, dataset.days)
+    day_factor = _envelope(dataset, scenario) * heat
+    if p.mitigation_day is not None:
+        day_factor[p.mitigation_day :] *= p.mitigation_residual
+
+    hours = np.arange(dataset.days * 24)
+    day = hours // 24
+    profile = day_factor[day] * duct_shape(hours % 24 - jitter[day])
+
+    offsets = {
+        c.name: p.peak_db * c.facing_sea * math.exp(-c.distance_to_coast_km / p.inland_decay_km)
+        * profile
+        for c in targets
+    }
+
+    # Spill: the other TDD cells of the same technology at each target's nearest neighbour sites.
+    by_name = {c.name: c for c in cells}
+    spill: Dict[str, np.ndarray] = {}
+    for target in targets:
+        sites = list(dict.fromkeys(by_name[n].site for n in target.neighbors))
+        for c in cells:
+            if (
+                c.site in sites[: p.spill_neighbor_sites]
+                and c.duplex_mode == "TDD"
+                and _tech(c.name) == _tech(target.name)
+                and c.name not in offsets
+            ):
+                weaker = p.spill * offsets[target.name]
+                spill[c.name] = np.maximum(spill.get(c.name, 0.0), weaker)
+
+    def severity(values: np.ndarray) -> float:
+        return round(min(1.0, float(values.max()) / DRIFT_FULL_SEVERITY_DB), 4)
+
+    spill = {n: v for n, v in spill.items() if v.any()}
+    for name, values in {**offsets, **spill}.items():
+        _add_hook(inj, name, "ul_noise_offset_db", values)
+
+    inj.ground_truth.append(
+        _record(
+            dataset, scenario,
+            {n: severity(v) for n, v in offsets.items()},
+            {n: severity(v) for n, v in spill.items()},
+        )
+    )
+    if p.mitigation_day is not None:
+        for c in targets:
+            inj.change_log.append({
+                "dataset_id": dataset.id,
+                "ts": _midnight(dataset, p.mitigation_day),
+                "tech": _tech(c.name),
+                "cell_name": c.name,
+                "parameter": "tdd_special_subframe_config",
+                "old_value": 7,
+                "new_value": 5,
+            })
+
+
+def build_injections(spec: ScenarioFile, cells: Sequence[CellConfig]) -> Injections:
+    inj = Injections()
+    for scenario in spec.scenarios:
+        if isinstance(scenario, InterferenceDrift):
+            _inject_interference_drift(inj, spec.dataset, scenario, cells)
+        else:
+            raise NotImplementedError(scenario.type)
+    return inj

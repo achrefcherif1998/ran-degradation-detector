@@ -1,0 +1,31 @@
+dataset:
+  id: m2_demo
+  seed: 42
+  start: 2024-06-03 # a Monday, in duct season
+  days: 42
+  warmup_days: 21
+
+scenarios:
+  - id: duct_01
+    type: interference_drift
+    target: {tech: lte, duplex: TDD, area_type: coastal, min_facing_sea: 0.6, count: 6}
+    start_day: 24
+    params:
+      duration_days: 14
+      ramp_days: 5
+      peak_db: 12
+      heat: [0.7, 1.2]
+      jitter_h: 1
+      inland_decay_km: 8
+      spill: 0.3
+      mitigation_day: 34
+
+  - id: congestion_01
+    type: congestion
+    target: {cells: [4G_cell_12, 4G_cell_47]}
+    start_day: 25
+    params:
+      duration_days: 14
+      ramp_days: 7
+      peak_multiplier: 1.6
+      hours: [17, 23]

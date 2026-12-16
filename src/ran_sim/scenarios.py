@@ -1,0 +1,120 @@
+"""Schema for scenario files: one `dataset` block plus a list of `scenarios`."""
+from datetime import date
+from typing import Annotated, List, Literal, Optional, Tuple, Union
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class DatasetSpec(_Strict):
+    id: str = Field(min_length=1)
+    seed: int = 42
+    start: date
+    days: Literal[42] = 42
+    warmup_days: int = Field(default=21, ge=21, lt=42)
+
+    @model_validator(mode="after")
+    def _starts_on_monday(self) -> "DatasetSpec":
+        # The weekday/weekend load factors assume hour 0 is a Monday.
+        if self.start.weekday() != 0:
+            raise ValueError(f"dataset.start must be a Monday, got {self.start}")
+        return self
+
+
+class CellTarget(_Strict):
+    cells: List[str] = Field(min_length=1)
+
+
+class SelectorTarget(_Strict):
+    tech: Literal["lte", "nr"]
+    duplex: Optional[Literal["FDD", "TDD"]] = None
+    area_type: Optional[Literal["urban", "suburban", "rural", "coastal"]] = None
+    min_facing_sea: float = Field(default=0.0, ge=0.0, le=1.0)
+    count: int = Field(gt=0)
+
+
+Target = Union[CellTarget, SelectorTarget]
+
+
+class DriftParams(_Strict):
+    duration_days: int = Field(gt=0)
+    ramp_days: int = Field(gt=0)
+    peak_db: float = Field(gt=0)
+    heat: Tuple[float, float] = (0.7, 1.2)
+    jitter_h: float = Field(default=1.0, ge=0, le=1.0)
+    inland_decay_km: float = Field(default=8.0, gt=0)
+    spill: float = Field(default=0.3, ge=0, lt=1)
+    spill_neighbor_sites: int = Field(default=3, ge=0)
+    mitigation_day: Optional[int] = None
+    mitigation_residual: float = Field(default=0.3, ge=0, lt=1)
+
+
+class CongestionParams(_Strict):
+    duration_days: int = Field(gt=0)
+    ramp_days: int = Field(gt=0)
+    peak_multiplier: float = Field(gt=1)
+    hours: Tuple[int, int] = (17, 23)
+
+    @model_validator(mode="after")
+    def _hours_ordered(self) -> "CongestionParams":
+        if not 0 <= self.hours[0] < self.hours[1] <= 24:
+            raise ValueError("params.hours must be [from, to) with 0 <= from < to <= 24")
+        return self
+
+
+class _Scenario(_Strict):
+    id: str = Field(min_length=1)
+    target: Target
+    start_day: int
+
+
+class InterferenceDrift(_Scenario):
+    type: Literal["interference_drift"]
+    params: DriftParams
+
+    @model_validator(mode="after")
+    def _check(self) -> "InterferenceDrift":
+        if isinstance(self.target, SelectorTarget) and self.target.duplex != "TDD":
+            raise ValueError(f"{self.id}: interference_drift targets TDD cells only")
+        day = self.params.mitigation_day
+        if day is not None and not self.start_day < day < self.start_day + self.params.duration_days:
+            raise ValueError(f"{self.id}: mitigation_day {day} is not inside the scenario window")
+        return self
+
+
+class Congestion(_Scenario):
+    type: Literal["congestion"]
+    params: CongestionParams
+
+
+Scenario = Annotated[Union[InterferenceDrift, Congestion], Field(discriminator="type")]
+
+
+class ScenarioFile(_Strict):
+    dataset: DatasetSpec
+    scenarios: List[Scenario] = []
+
+    @model_validator(mode="after")
+    def _check_scenarios(self) -> "ScenarioFile":
+        ids = [s.id for s in self.scenarios]
+        if len(ids) != len(set(ids)):
+            raise ValueError(f"scenario ids must be unique, got {ids}")
+        for s in self.scenarios:
+            if s.start_day < self.dataset.warmup_days:
+                raise ValueError(
+                    f"{s.id}: start_day {s.start_day} is inside the warm-up "
+                    f"(first allowed day is {self.dataset.warmup_days})"
+                )
+            end = s.start_day + s.params.duration_days
+            if end > self.dataset.days:
+                raise ValueError(f"{s.id}: ends on day {end}, past the end of the dataset")
+        return self
+
+
+def load_scenario_file(path: str) -> ScenarioFile:
+    with open(path) as f:
+        return ScenarioFile.model_validate(yaml.safe_load(f))
