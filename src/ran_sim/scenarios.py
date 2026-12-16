@@ -84,6 +84,14 @@ class StepParams(_AbruptParams):
         return self
 
 
+class CoverageHoleParams(_AbruptParams):
+    extra_downtilt_deg: float = Field(gt=0)
+    rsrp_loss_db: float = Field(gt=0)
+    users_lost: float = Field(default=0.25, ge=0, lt=1)
+    absorbing_neighbors: int = Field(default=3, ge=0, le=8)
+    neighbor_load_increase: float = Field(default=0.25, gt=0)
+
+
 class _Scenario(_Strict):
     id: str = Field(min_length=1)
     target: Target
@@ -114,8 +122,13 @@ class StepChange(_Scenario):
     params: StepParams
 
 
+class CoverageHole(_Scenario):
+    type: Literal["coverage_hole"]
+    params: CoverageHoleParams
+
+
 Scenario = Annotated[
-    Union[InterferenceDrift, Congestion, StepChange], Field(discriminator="type")
+    Union[InterferenceDrift, Congestion, StepChange, CoverageHole], Field(discriminator="type")
 ]
 
 

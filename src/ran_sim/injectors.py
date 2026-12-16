@@ -14,6 +14,7 @@ from .models import CellConfig
 from .scenarios import (
     CellTarget,
     Congestion,
+    CoverageHole,
     DatasetSpec,
     InterferenceDrift,
     Scenario,
@@ -285,11 +286,50 @@ def _inject_step_change(
     inj.ground_truth.append(_record(dataset, scenario, {c.name: severity for c in targets}, {}))
 
 
+def _inject_coverage_hole(
+    inj: Injections, dataset: DatasetSpec, scenario: CoverageHole, cells: Sequence[CellConfig]
+) -> None:
+    p = scenario.params
+    targets = _resolve_targets(scenario, cells, _rng(dataset, scenario))
+    target_names = {c.name for c in targets}
+    absorbing: set[str] = set()
+    for c in targets:
+        _add_hook(inj, c.name, "rsrp_offset_db", _step(dataset, scenario, -p.rsrp_loss_db, 0.0))
+        if p.users_lost:
+            _add_hook(
+                inj, c.name, "load_multiplier", _step(dataset, scenario, 1 - p.users_lost, 1.0)
+            )
+        others = [n for n in c.neighbors if n not in target_names]
+        absorbing.update(others[: p.absorbing_neighbors])
+        if p.logged:
+            tilt = round(c.tilt, 1)
+            _log_change(
+                inj, dataset, scenario, c.name, "tilt", tilt, round(tilt + p.extra_downtilt_deg, 1)
+            )
+    for name in sorted(absorbing):
+        _add_hook(
+            inj, name, "load_multiplier", _step(dataset, scenario, 1 + p.neighbor_load_increase, 1.0)
+        )
+
+    # 20 dB of coverage loss counts as severity 1; a neighbour's is its extra load.
+    severity = round(min(1.0, p.rsrp_loss_db / 20), 4)
+    spill = round(min(severity / 2, p.neighbor_load_increase / 2), 4)
+    inj.ground_truth.append(
+        _record(
+            dataset, scenario,
+            {c.name: severity for c in targets},
+            {n: spill for n in absorbing},
+        )
+    )
+
+
 def build_injections(spec: ScenarioFile, cells: Sequence[CellConfig]) -> Injections:
     inj = Injections()
     for scenario in spec.scenarios:
         if isinstance(scenario, InterferenceDrift):
             _inject_interference_drift(inj, spec.dataset, scenario, cells)
+        elif isinstance(scenario, CoverageHole):
+            _inject_coverage_hole(inj, spec.dataset, scenario, cells)
         elif isinstance(scenario, StepChange):
             _inject_step_change(inj, spec.dataset, scenario, cells)
         else:
