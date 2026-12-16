@@ -26,6 +26,8 @@ dev = [
     "ruff",
     "mypy",
     "jupyter",
+    "matplotlib",
+    "seaborn",
     "black",
 ]
 

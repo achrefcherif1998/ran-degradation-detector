@@ -1,28 +1,28 @@
 tech,area_type,kpi,mean,p5,p95,flag
-4G,suburban,rsrp_avg,-90.15,-100.13,-79.93,
-4G,suburban,sinr_dl_avg,11.73,4.94,19.13,
-4G,suburban,prb_util_dl,53.6,17.33,100.0,
-4G,suburban,erab_drop_rate,0.03,0.0,0.05,FLAG: drop > 1%
-4G,suburban,volte_cssr,0.99,0.98,1.0,FLAG: CSSR < 99%
-4G,rural,rsrp_avg,-94.97,-102.72,-86.78,
-4G,rural,sinr_dl_avg,14.01,8.05,19.82,
-4G,rural,prb_util_dl,38.74,13.33,81.33,
-4G,rural,erab_drop_rate,0.03,0.0,0.05,FLAG: drop > 1%
-4G,rural,volte_cssr,0.99,0.98,1.0,FLAG: CSSR < 99%
-4G,coastal,rsrp_avg,-86.43,-97.15,-77.61,
-4G,coastal,sinr_dl_avg,10.47,2.74,17.16,
-4G,coastal,prb_util_dl,57.53,20.0,100.0,
-4G,coastal,erab_drop_rate,0.03,0.0,0.05,FLAG: drop > 1%
-4G,coastal,volte_cssr,0.99,0.98,1.0,FLAG: CSSR < 99%
-5G,suburban,rsrp_avg,-89.87,-100.45,-79.39,
-5G,suburban,sinr_dl_avg,11.24,3.84,19.19,
-5G,suburban,prb_util_dl,65.15,17.33,100.0,
-5G,suburban,erab_drop_rate,0.03,0.0,0.05,FLAG: drop > 1%
-5G,rural,rsrp_avg,-94.33,-102.8,-85.45,
-5G,rural,sinr_dl_avg,13.93,6.67,19.29,
-5G,rural,prb_util_dl,48.97,13.33,84.0,
-5G,rural,erab_drop_rate,0.03,0.0,0.05,FLAG: drop > 1%
-5G,coastal,rsrp_avg,-84.45,-89.94,-78.74,
-5G,coastal,sinr_dl_avg,13.65,11.04,16.34,
-5G,coastal,prb_util_dl,77.65,40.0,100.0,
-5G,coastal,erab_drop_rate,0.03,0.0,0.05,FLAG: drop > 1%
+4G,suburban,rsrp_avg,-89.79,-99.11,-80.47,
+4G,suburban,sinr_dl_avg,12.17,4.64,18.79,
+4G,suburban,prb_util_dl,27.11,6.67,56.0,
+4G,suburban,erab_drop_rate,0.0061,0.0007,0.0062,
+4G,suburban,volte_cssr,0.9962,0.9911,0.9989,
+4G,rural,rsrp_avg,-93.94,-101.24,-86.96,
+4G,rural,sinr_dl_avg,13.94,8.84,19.92,
+4G,rural,prb_util_dl,27.85,7.33,56.0,
+4G,rural,erab_drop_rate,0.0058,0.0007,0.0063,
+4G,rural,volte_cssr,0.9959,0.991,0.9988,
+4G,coastal,rsrp_avg,-86.5,-96.1,-78.81,
+4G,coastal,sinr_dl_avg,10.73,5.0,14.59,
+4G,coastal,prb_util_dl,29.46,5.33,63.33,
+4G,coastal,erab_drop_rate,0.0057,0.0007,0.006,
+4G,coastal,volte_cssr,0.9961,0.9913,0.9988,
+5G,suburban,rsrp_avg,-89.84,-99.48,-80.94,
+5G,suburban,sinr_dl_avg,12.57,5.14,19.04,
+5G,suburban,prb_util_dl,24.74,6.67,55.33,
+5G,suburban,erab_drop_rate,0.0062,0.0007,0.0061,
+5G,rural,rsrp_avg,-94.51,-102.67,-87.83,
+5G,rural,sinr_dl_avg,14.68,9.38,19.56,
+5G,rural,prb_util_dl,25.28,6.0,52.67,
+5G,rural,erab_drop_rate,0.0062,0.0008,0.0063,
+5G,coastal,rsrp_avg,-94.97,-99.29,-90.66,
+5G,coastal,sinr_dl_avg,12.94,10.99,14.93,
+5G,coastal,prb_util_dl,23.78,8.67,36.67,
+5G,coastal,erab_drop_rate,0.0028,0.0007,0.0061,

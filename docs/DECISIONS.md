@@ -19,9 +19,13 @@
 - **Coastal geometry**: `facing_sea` computed from circular distance between cell azimuth and coast bearing (~26.6° toward Sicily). `distance_to_coast_km` via Haversine.
 - **DL interference**: Separate latent variable from UL noise floor.
 - **Counter glitch sentinels**: rates→1.5, dBm→0 dBm, counts→-1 (clearly invalid values for detection).
+- **Load calibration**: Per-area `user_scale` and `cell_load_sigma` live in config/topology.yaml. The per-cell load factor is a clipped normal keyed by seed and cell name (a lognormal tail cannot hold busy-hour p90 60-70% and p99 < 85% together). Targets hold on average across seeds; any single seed can fall slightly outside a band, and the distribution test pins seed 120.
+- **Path loss variation**: Stationary AR(1) (phi 0.9, std 2 dB), so the warm-up and the scenario window share the same healthy statistics.
+- **Uplink KPIs**: UL PRB utilization is DL times a noisy ~0.55 ratio; UL MCS is derived from UL SINR.
+- **Volumes**: GB per hour = average Mbps x 0.45.
 
 ## Assumptions
-- MongoDB available in CI environment (Docker Desktop not running locally; gap 1 blocked pending Docker startup)
+- MongoDB available in CI as a service container, and locally through Docker Compose
 - 42-day dataset ~201,600 LTE docs + 80,640 NR docs fits memory
 - Linear relationship between SINR and CQI for simplicity
 - TDD cells carry ~2x traffic of FDD in same sector (per spec)
