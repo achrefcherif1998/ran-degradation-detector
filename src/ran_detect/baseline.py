@@ -106,8 +106,23 @@ def _flag_mask(flagged: Optional[pd.DataFrame], index: pd.MultiIndex) -> np.ndar
     return mask
 
 
+def _usable_from(flagged: Optional[pd.DataFrame], index: pd.MultiIndex) -> np.ndarray:
+    """Per cell-hour, the first day (counted from the start of the grid) whose baseline may use it."""
+    first = index.levels[1][0]
+    never = np.iinfo(np.int64).max
+    out = np.zeros(len(index), dtype=np.int64)
+    if flagged is not None and len(flagged):
+        rows = index.get_indexer(pd.MultiIndex.from_arrays([flagged["cell_name"], flagged["ts"]]))
+        until = np.full(len(flagged), never)
+        if "until" in flagged.columns:
+            days = (flagged["until"] - first).dt.days
+            until = np.where(days.isna(), never, days.fillna(0).astype(np.int64))
+        out[rows[rows >= 0]] = until[rows >= 0]
+    return out
+
+
 def _baseline(
-    x: np.ndarray, flagged: np.ndarray, weekend: np.ndarray, config: BaselineConfig
+    x: np.ndarray, usable_from: np.ndarray, weekend: np.ndarray, config: BaselineConfig
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Median and unfloored MAD for x of shape (cells, days, 24).
 
@@ -118,7 +133,7 @@ def _baseline(
     shifts = range(-config.pool_hours, config.pool_hours + 1)
 
     for day in range(config.min_history_days, x.shape[1]):
-        usable = ~flagged[:, :day]
+        usable = usable_from[:, :day] <= day
         rank = np.cumsum(usable[:, ::-1], axis=1)[:, ::-1]  # 1 = most recent usable day
         history = np.where(usable & (rank <= config.history_days), x[:, :day], np.nan)
 
@@ -155,6 +170,8 @@ def compute_deviations(
         holding {"cell_name": ...}, as read from MongoDB or from generate_all_dataframes.
     flagged: optional frame with `cell_name` and `ts`, one row per cell-hour already known
         to be degraded. Flagged hours are kept out of every baseline but are still scored.
+        An optional `until` column gives the date from which a flagged hour may be used again;
+        without it the hour stays excluded.
     """
     config = config or load_config()
     present = [k for k in kpis.columns if k in config.kpis]
@@ -164,7 +181,7 @@ def compute_deviations(
     index, arrays = _to_grid(kpis, present)
     days = len(index.levels[1]) // 24
     shape = next(iter(arrays.values())).shape
-    mask = _flag_mask(flagged, index).reshape(shape)
+    usable_from = _usable_from(flagged, index).reshape(shape)
     weekend = np.asarray(index.levels[1][::24].day_of_week >= 5)[:days]
 
     out: Dict[str, Dict[str, np.ndarray]] = {"median": {}, "mad": {}, "z": {}}
@@ -172,7 +189,7 @@ def compute_deviations(
         warnings.filterwarnings("ignore", message="All-NaN slice", category=RuntimeWarning)
         for kpi, x in arrays.items():
             rule = config.kpis[kpi]
-            median, mad = _baseline(x, mask, weekend, config)
+            median, mad = _baseline(x, usable_from, weekend, config)
             mad = np.maximum(mad, rule.mad_floor)
             out["median"][kpi] = median.ravel()
             out["mad"][kpi] = mad.ravel()
