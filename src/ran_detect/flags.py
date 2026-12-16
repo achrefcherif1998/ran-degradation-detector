@@ -59,13 +59,13 @@ def flag_days(hot: pd.DataFrame, config: FlagConfig) -> pd.DataFrame:
         gap = np.where(on, 0, np.minimum(gap + 1, NEVER))
         episode[:, j] = np.where(on, current, -1)
         for i in np.flatnonzero(on & (count == config.expiry_days)):
-            releases[i, current[i]] = int(day) + 1
+            releases[int(i), int(current[i])] = int(day) + 1
     cell, col = np.nonzero(values)
     return pd.DataFrame({
         "cell_name": hot.index.to_numpy()[cell],
         "day": days[col],
         "release_day": [
-            releases.get((i, e), NEVER) for i, e in zip(cell, episode[cell, col], strict=True)
+            releases.get((int(i), int(e)), NEVER) for i, e in zip(cell, episode[cell, col], strict=True)
         ],
     })
 
