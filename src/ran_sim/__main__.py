@@ -1,18 +1,27 @@
 import argparse
+import os
 from datetime import datetime
 
 import yaml
 from pymongo import MongoClient
 
 from .generator import generate_dataset
-from .models import CellConfig, GeneratorConfig, ScenarioConfig, TopologyConfig
+from .models import GeneratorConfig, ScenarioConfig, TopologyConfig
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Generate synthetic RAN KPI dataset")
-    parser.add_argument("--scenario", required=True, help="Scenario YAML file")
-    parser.add_argument("--mongo-uri", default="mongodb://root:example@localhost:27017/ran")
-    parser.add_argument("--seed", type=int, default=42, help="Random seed")
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Synthetic RAN KPI tools")
+    commands = parser.add_subparsers(dest="command", required=True)
+    generate = commands.add_parser("generate", help="Generate a dataset into MongoDB")
+    generate.add_argument("--scenario", required=True, help="Scenario YAML file")
+    generate.add_argument(
+        "--mongo-uri",
+        default=os.getenv(
+            "MONGO_URI", "mongodb://root:example@localhost:27017/ran?authSource=admin"
+        ),
+    )
+    generate.add_argument("--database", default="ran", help="MongoDB database name")
+    generate.add_argument("--seed", type=int, default=42, help="Random seed")
     args = parser.parse_args()
 
     with open(args.scenario) as f:
@@ -37,8 +46,8 @@ def main():
     )
 
     client = MongoClient(args.mongo_uri)
-    result = generate_dataset(gen_cfg, client)
-    print(f"Generated {result['dataset_id']} with {result['lte_docs']} LTE docs, {result['nr_docs']} NR docs")
+    result = generate_dataset(gen_cfg, client, args.database)
+    print(f"Dataset generated: {result['dataset_id']} with {result['lte_docs']} LTE docs, {result['nr_docs']} NR docs")
 
 
 if __name__ == "__main__":

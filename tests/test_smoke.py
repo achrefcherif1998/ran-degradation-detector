@@ -1,43 +1,60 @@
+"""Integration tests against a real MongoDB (set MONGO_URI; see README)."""
 import os
+import subprocess
+import sys
+import uuid
 
 import pytest
 from pymongo import MongoClient
 
+MONGO_URI = os.getenv("MONGO_URI", "mongodb://root:example@localhost:27017/ran?authSource=admin")
+
 
 @pytest.fixture(scope="session")
 def mongo_client():
-    # Connect to MongoDB in CI or locally
-    uri = os.getenv("MONGO_URI", "mongodb://root:example@localhost:27017/ran")
-    client = MongoClient(uri)
+    client: MongoClient = MongoClient(MONGO_URI, serverSelectionTimeoutMS=5000)
     yield client
     client.close()
 
 
 def test_mongo_connection(mongo_client):
-    # Verify MongoDB is accessible
-    admin_db = mongo_client.admin
-    result = admin_db.command('ping')
-    assert result['ok'] == 1
+    result = mongo_client.admin.command("ping")
+    assert result["ok"] == 1
 
 
-def test_generator_smoke():
-    """Smoke test that generator can create a small dataset"""
-    import subprocess
-
-    # Run generator with minimal config
-    cmd = ["python", "-m", "ran_sim", "generate", "--scenario", "config/scenarios/healthy.yaml"]
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-
-    assert result.returncode == 0, f"Generator failed: {result.stderr}"
-    assert "Dataset generated" in result.stdout, "Generator didn't report success"
-
-    # Verify dataset was created in MongoDB
-    # This will only work if MongoDB is running
+def test_generator_smoke(mongo_client):
+    """The CLI writes a full dataset in the layout from docs/SPEC.md."""
+    database = f"ran_test_{uuid.uuid4().hex[:8]}"
+    cmd = [
+        sys.executable, "-m", "ran_sim", "generate",
+        "--scenario", "config/scenarios/healthy.yaml", "--database", database,
+    ]
     try:
-        client = MongoClient("mongodb://root:example@localhost:27017/ran")
-        db = client.ran
-        datasets = list(db.datasets.find({}))
-        assert len(datasets) >= 1, "No datasets found in MongoDB"
-    except Exception:
-        # Skip MongoDB check if not running (for CI without service)
-        pass
+        result = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=300,
+            env={**os.environ, "MONGO_URI": MONGO_URI},
+        )
+        assert result.returncode == 0, f"Generator failed: {result.stderr}"
+        assert "Dataset generated" in result.stdout
+
+        db = mongo_client[database]
+        dataset = db.datasets.find_one({})
+        assert dataset is not None
+        dataset_id = dataset["dataset_id"]
+        assert dataset["counts"] == {"sites": 40, "lte_cells": 200, "nr_cells": 80}
+        assert dataset["scenario_config"]["name"] == "healthy"
+        assert (dataset["date_range"]["end"] - dataset["date_range"]["start"]).days == 41
+
+        kinds = {c["name"]: c["type"] for c in db.list_collections()}
+        assert kinds["kpis_lte"] == "timeseries"
+        assert kinds["kpis_nr"] == "timeseries"
+
+        ours = {"dataset_id": dataset_id}
+        assert db.cells_lte.count_documents(ours) == 200
+        assert db.cells_nr.count_documents(ours) == 80
+        assert db.kpis_lte.count_documents({"meta.dataset_id": dataset_id}) == 201_600
+        assert db.kpis_nr.count_documents({"meta.dataset_id": dataset_id}) == 80_640
+        assert len(db.kpis_lte.distinct("meta.cell_name")) == 200
+        assert len(db.kpis_nr.distinct("meta.cell_name")) == 80
+    finally:
+        mongo_client.drop_database(database)

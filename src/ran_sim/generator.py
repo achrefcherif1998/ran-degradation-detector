@@ -1,9 +1,10 @@
 import zlib
-from datetime import datetime, timedelta
-from typing import Dict, List, Tuple
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Tuple
 
 import numpy as np
 import pandas as pd
+from pymongo import MongoClient
 from scipy.signal import lfilter
 
 from .models import CellConfig, GeneratorConfig
@@ -300,44 +301,69 @@ def generate_all_dataframes(config: GeneratorConfig) -> Tuple[pd.DataFrame, pd.D
     return kpis_lte_df, kpis_nr_df
 
 
-def generate_dataset(config: GeneratorConfig, mongo_client) -> Dict:
-    """Generate full dataset and insert into MongoDB time-series collections."""
-    from pymongo import MongoClient as _MC
-    assert isinstance(mongo_client, _MC)
+def _kpi_documents(df: pd.DataFrame, dataset_id: str) -> List[Dict[str, Any]]:
+    """Time-series documents: ts, meta and the cell's KPI fields. Missing values are omitted."""
+    kpis = df.drop(columns=["site", "area_type", "duplex_mode", "tech"])
+    docs: List[Dict[str, Any]] = []
+    for record in kpis.to_dict("records"):
+        doc: Dict[str, Any] = {
+            "ts": record.pop("ts").to_pydatetime(),
+            "meta": {"dataset_id": dataset_id, "cell_name": record.pop("meta")["cell_name"]},
+        }
+        doc.update({str(k): v for k, v in record.items() if pd.notna(v)})
+        docs.append(doc)
+    return docs
+
+
+def generate_dataset(
+    config: GeneratorConfig, mongo_client: MongoClient, database: str = "ran"
+) -> Dict[str, Any]:
+    """Generate a full dataset and insert it into MongoDB (layout: docs/SPEC.md section 4)."""
+    db = mongo_client[database]
+    existing = set(db.list_collection_names())
+    for name in ("kpis_lte", "kpis_nr"):
+        if name not in existing:
+            db.create_collection(
+                name, timeseries={"timeField": "ts", "metaField": "meta", "granularity": "hours"}
+            )
 
     kpis_lte_df, kpis_nr_df = generate_all_dataframes(config)
-
     sites, all_cells = generate_topology(seed=config.seed)
 
-    dataset_record = {
+    counts = {"sites": len(sites)}
+    doc_counts = {}
+    for tech, prefix, df in (("lte", "4G_", kpis_lte_df), ("nr", "5G_", kpis_nr_df)):
+        cells = [c for c in all_cells if c.name.startswith(prefix)]
+        cell_docs = []
+        for cell in cells:
+            doc = cell.model_dump(exclude={"name", "site"}, exclude_none=True)
+            cell_docs.append(
+                {"dataset_id": config.dataset_id, "cell_name": cell.name, "site_name": cell.site,
+                 **doc}
+            )
+        db[f"cells_{tech}"].insert_many(cell_docs)
+        kpi_docs = _kpi_documents(df, config.dataset_id)
+        db[f"kpis_{tech}"].insert_many(kpi_docs, ordered=False)
+        counts[f"{tech}_cells"] = len(cells)
+        doc_counts[tech] = len(kpi_docs)
+
+    # Written last: a dataset record means its cells and KPIs are all present.
+    timestamps = pd.concat([kpis_lte_df["ts"], kpis_nr_df["ts"]])
+    db.datasets.insert_one({
         "dataset_id": config.dataset_id,
         "seed": config.seed,
-        "created_at": datetime.now(),
-        "scenario_config": config.scenarios[0].dict() if config.scenarios else {},
-        "counts": {
-            "sites": len(sites),
-            "lte_cells": len(kpis_lte_df["cell_name"].unique()) if len(kpis_lte_df) else 0,
-            "nr_cells": len(kpis_nr_df["cell_name"].unique()) if len(kpis_nr_df) else 0,
-        },
+        "created_at": datetime.now(timezone.utc),
+        "scenario_config": config.scenarios[0].model_dump() if config.scenarios else {},
+        "counts": counts,
         "date_range": {
-            "start": (datetime.now() + timedelta(hours=21)).isoformat(),
-            "end": (datetime.now() + timedelta(hours=1029)).isoformat(),
+            "start": timestamps.min().to_pydatetime(),
+            "end": timestamps.max().to_pydatetime(),
         },
-    }
-    mongo_client[config.dataset_id].insert_one(dataset_record)
-
-    lte_collection = mongo_client[config.dataset_id].collection("kpis_lte")
-    nr_collection = mongo_client[config.dataset_id].collection("kpis_nr")
-
-    lte_docs: List[Dict] = kpis_lte_df.to_dict("records")
-    nr_docs: List[Dict] = kpis_nr_df.to_dict("records")
-
-    lte_collection.insert_many(lte_docs)
-    nr_collection.insert_many(nr_docs)
+    })
 
     return {
         "dataset_id": config.dataset_id,
-        "lte_docs": len(lte_docs),
-        "nr_docs": len(nr_docs),
+        "lte_docs": doc_counts["lte"],
+        "nr_docs": doc_counts["nr"],
         "status": "generated",
     }
