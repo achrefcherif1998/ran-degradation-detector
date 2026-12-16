@@ -34,7 +34,8 @@ class SelectorTarget(_Strict):
     duplex: Optional[Literal["FDD", "TDD"]] = None
     area_type: Optional[Literal["urban", "suburban", "rural", "coastal"]] = None
     min_facing_sea: float = Field(default=0.0, ge=0.0, le=1.0)
-    count: int = Field(gt=0)
+    # Omit to target every matching cell.
+    count: Optional[int] = Field(default=None, gt=0)
 
 
 Target = Union[CellTarget, SelectorTarget]
@@ -96,6 +97,26 @@ class HandoverParams(_AbruptParams):
     failure_rate: float = Field(gt=0, le=0.6)
 
 
+class StadiumParams(_Strict):
+    duration_days: int = Field(gt=0)
+    event_days: List[int]  # offsets from start_day
+    hours: Tuple[int, int] = (19, 23)
+    peak_multiplier: float = Field(gt=1)
+
+    @model_validator(mode="after")
+    def _check(self) -> "StadiumParams":
+        if not self.event_days or not all(0 <= d < self.duration_days for d in self.event_days):
+            raise ValueError("params.event_days must be offsets within duration_days")
+        if not 0 <= self.hours[0] < self.hours[1] <= 24:
+            raise ValueError("params.hours must be [from, to) with 0 <= from < to <= 24")
+        return self
+
+
+class HolidayParams(_Strict):
+    duration_days: int = Field(gt=0)
+    load_factor: float = Field(gt=0, lt=1)
+
+
 class _Scenario(_Strict):
     id: str = Field(min_length=1)
     target: Target
@@ -145,8 +166,21 @@ class HandoverCluster(_Scenario):
         return self
 
 
+class StadiumSpike(_Scenario):
+    type: Literal["stadium_spike"]
+    params: StadiumParams
+
+
+class PublicHoliday(_Scenario):
+    type: Literal["public_holiday"]
+    params: HolidayParams
+
+
 Scenario = Annotated[
-    Union[InterferenceDrift, Congestion, StepChange, CoverageHole, HandoverCluster],
+    Union[
+        InterferenceDrift, Congestion, StepChange, CoverageHole, HandoverCluster,
+        StadiumSpike, PublicHoliday,
+    ],
     Field(discriminator="type"),
 ]
 

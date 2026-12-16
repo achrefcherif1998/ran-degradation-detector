@@ -19,8 +19,10 @@ from .scenarios import (
     DatasetSpec,
     HandoverCluster,
     InterferenceDrift,
+    PublicHoliday,
     Scenario,
     ScenarioFile,
+    StadiumSpike,
     StepChange,
 )
 
@@ -75,6 +77,10 @@ def _resolve_targets(
         ),
         key=lambda c: c.name,
     )
+    if target.count is None:
+        if not eligible:
+            raise ValueError(f"{scenario.id}: no eligible cells match the target")
+        return eligible
     if len(eligible) < target.count:
         raise ValueError(
             f"{scenario.id}: {target.count} cells requested but only {len(eligible)} eligible"
@@ -168,7 +174,9 @@ def _record(
         "dataset_id": dataset.id,
         "scenario_id": scenario.id,
         "scenario_type": scenario.type,
-        "label": "degradation",
+        "label": (
+            "benign_event" if isinstance(scenario, (StadiumSpike, PublicHoliday)) else "degradation"
+        ),
         "tech": _tech(names[0]),
         "cell_names": names,
         "start": _midnight(dataset, 0) + timedelta(hours=window.start),
@@ -367,6 +375,31 @@ def _inject_handover_cluster(
     inj.ground_truth.append(record)
 
 
+def _inject_stadium_spike(
+    inj: Injections, dataset: DatasetSpec, scenario: StadiumSpike, cells: Sequence[CellConfig]
+) -> None:
+    p = scenario.params
+    targets = _resolve_targets(scenario, cells, _rng(dataset, scenario))
+    multiplier = np.ones((dataset.days, 24))
+    for offset in p.event_days:
+        multiplier[scenario.start_day + offset, p.hours[0] : p.hours[1]] = p.peak_multiplier
+    for c in targets:
+        _add_hook(inj, c.name, "load_multiplier", multiplier.ravel())
+    severity = round(min(1.0, p.peak_multiplier - 1), 4)
+    inj.ground_truth.append(_record(dataset, scenario, {c.name: severity for c in targets}, {}))
+
+
+def _inject_public_holiday(
+    inj: Injections, dataset: DatasetSpec, scenario: PublicHoliday, cells: Sequence[CellConfig]
+) -> None:
+    p = scenario.params
+    targets = _resolve_targets(scenario, cells, _rng(dataset, scenario))
+    for c in targets:
+        _add_hook(inj, c.name, "load_multiplier", _step(dataset, scenario, p.load_factor, 1.0))
+    severity = round(1 - p.load_factor, 4)
+    inj.ground_truth.append(_record(dataset, scenario, {c.name: severity for c in targets}, {}))
+
+
 def build_injections(spec: ScenarioFile, cells: Sequence[CellConfig]) -> Injections:
     inj = Injections()
     for scenario in spec.scenarios:
@@ -376,6 +409,10 @@ def build_injections(spec: ScenarioFile, cells: Sequence[CellConfig]) -> Injecti
             _inject_coverage_hole(inj, spec.dataset, scenario, cells)
         elif isinstance(scenario, HandoverCluster):
             _inject_handover_cluster(inj, spec.dataset, scenario, cells)
+        elif isinstance(scenario, StadiumSpike):
+            _inject_stadium_spike(inj, spec.dataset, scenario, cells)
+        elif isinstance(scenario, PublicHoliday):
+            _inject_public_holiday(inj, spec.dataset, scenario, cells)
         elif isinstance(scenario, StepChange):
             _inject_step_change(inj, spec.dataset, scenario, cells)
         else:
