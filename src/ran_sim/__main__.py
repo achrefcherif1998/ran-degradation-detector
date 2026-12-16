@@ -25,9 +25,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    spec = load_scenario_file(args.scenario)
-    if args.seed is not None:
-        spec.dataset.seed = args.seed
+    spec = load_scenario_file(args.scenario, seed=args.seed)
 
     client: MongoClient = MongoClient(args.mongo_uri)
     try:

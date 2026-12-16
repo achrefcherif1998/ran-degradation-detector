@@ -41,8 +41,14 @@ class SelectorTarget(_Strict):
 Target = Union[CellTarget, SelectorTarget]
 
 
-class DriftParams(_Strict):
+class _OnsetParams(_Strict):
     duration_days: int = Field(gt=0)
+    # Hour of day on start_day at which the scenario begins. Left out of dumps when 0, so
+    # scenario files written before this field existed serialize unchanged.
+    start_hour: int = Field(default=0, ge=0, le=23, exclude_if=lambda hour: hour == 0)
+
+
+class DriftParams(_OnsetParams):
     ramp_days: int = Field(gt=0)
     peak_db: float = Field(gt=0)
     heat: Tuple[float, float] = (0.7, 1.2)
@@ -54,8 +60,7 @@ class DriftParams(_Strict):
     mitigation_residual: float = Field(default=0.3, ge=0, lt=1)
 
 
-class CongestionParams(_Strict):
-    duration_days: int = Field(gt=0)
+class CongestionParams(_OnsetParams):
     ramp_days: int = Field(gt=0)
     peak_multiplier: float = Field(gt=1)
     hours: Tuple[int, int] = (17, 23)
@@ -97,8 +102,7 @@ class HandoverParams(_AbruptParams):
     failure_rate: float = Field(gt=0, le=0.6)
 
 
-class StadiumParams(_Strict):
-    duration_days: int = Field(gt=0)
+class StadiumParams(_OnsetParams):
     event_days: List[int]  # offsets from start_day
     hours: Tuple[int, int] = (19, 23)
     peak_multiplier: float = Field(gt=1)
@@ -112,8 +116,7 @@ class StadiumParams(_Strict):
         return self
 
 
-class HolidayParams(_Strict):
-    duration_days: int = Field(gt=0)
+class HolidayParams(_OnsetParams):
     load_factor: float = Field(gt=0, lt=1)
 
 
@@ -206,6 +209,17 @@ class ScenarioFile(_Strict):
         return self
 
 
-def load_scenario_file(path: str) -> ScenarioFile:
+def load_scenario_file(path: str, *, seed: Optional[int] = None) -> ScenarioFile:
+    """Load a scenario file. `seed` overrides dataset.seed.
+
+    A file with a `randomize` block has its targets and onsets drawn from the final seed.
+    """
     with open(path) as f:
-        return ScenarioFile.model_validate(yaml.safe_load(f))
+        raw = yaml.safe_load(f)
+    if seed is not None:
+        raw["dataset"]["seed"] = seed
+    if "randomize" in raw:
+        from .mixed import resolve  # imported here: mixed builds on this module
+
+        return resolve(raw)
+    return ScenarioFile.model_validate(raw)

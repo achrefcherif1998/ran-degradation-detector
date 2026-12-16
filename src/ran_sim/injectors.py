@@ -210,7 +210,11 @@ def _inject_interference_drift(
 
     hours = np.arange(dataset.days * 24)
     day = hours // 24
+    window = _window(dataset, scenario)
+    inside = (hours >= window.start) & (hours < window.stop)
     profile = day_factor[day] * duct_shape(hours % 24 - jitter[day])
+    if p.start_hour:
+        profile = profile * inside
 
     offsets = {
         c.name: p.peak_db * c.facing_sea * math.exp(-c.distance_to_coast_km / p.inland_decay_km)
@@ -269,6 +273,9 @@ def _inject_congestion(
     hours = np.arange(dataset.days * 24)
     in_hours = (hours % 24 >= p.hours[0]) & (hours % 24 < p.hours[1])
     env = _envelope(dataset, scenario)[hours // 24]
+    if p.start_hour:
+        window = _window(dataset, scenario)
+        in_hours &= (hours >= window.start) & (hours < window.stop)
     multiplier = 1 + (p.peak_multiplier - 1) * env * in_hours
 
     for c in targets:

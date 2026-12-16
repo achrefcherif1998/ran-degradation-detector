@@ -9,7 +9,7 @@ dependencies = [
     "scipy",
     "statsmodels",
     "scikit-learn",
-    "pydantic",
+    "pydantic>=2.12",
     "pydantic-settings",
     "pymongo",
     "pyyaml",
