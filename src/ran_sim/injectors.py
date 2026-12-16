@@ -10,12 +10,14 @@ from typing import Any, Dict, List, Sequence
 
 import numpy as np
 
+from .handover import class_failures
 from .models import CellConfig
 from .scenarios import (
     CellTarget,
     Congestion,
     CoverageHole,
     DatasetSpec,
+    HandoverCluster,
     InterferenceDrift,
     Scenario,
     ScenarioFile,
@@ -30,6 +32,8 @@ DRIFT_FULL_SEVERITY_DB = 20.0
 class Injections:
     # cell name -> keyword arguments for generate_kpi_series (one value per hour)
     hooks: Dict[str, Dict[str, np.ndarray]] = field(default_factory=dict)
+    # cell name -> neighbour name -> added handover failure probability per hour
+    ho_pairs: Dict[str, Dict[str, np.ndarray]] = field(default_factory=dict)
     ground_truth: List[Dict[str, Any]] = field(default_factory=list)
     change_log: List[Dict[str, Any]] = field(default_factory=list)
 
@@ -323,6 +327,46 @@ def _inject_coverage_hole(
     )
 
 
+def _inject_handover_cluster(
+    inj: Injections, dataset: DatasetSpec, scenario: HandoverCluster, cells: Sequence[CellConfig]
+) -> None:
+    p = scenario.params
+    (changed,) = _resolve_targets(scenario, cells, _rng(dataset, scenario))
+    by_name = {c.name: c for c in cells}
+    listing = [c for c in cells if changed.name in c.neighbors]
+
+    # The cell it gets confused with: the one that shares the most neighbour lists with it.
+    shared: Dict[str, int] = {}
+    for source in listing:
+        for n in source.neighbors:
+            if n != changed.name:
+                shared[n] = shared.get(n, 0) + 1
+    if not shared:
+        raise ValueError(f"{scenario.id}: no cell has {changed.name} as a neighbour")
+    other = by_name[max(sorted(shared), key=shared.__getitem__)]
+    pair_names = sorted([changed.name, other.name])
+    sources = sorted(c.name for c in listing if other.name in c.neighbors)
+
+    failure = _step(dataset, scenario, p.failure_rate, 0.0)
+    for source in sources:
+        pairs = {n: failure.copy() for n in pair_names}
+        existing = inj.ho_pairs.setdefault(source, {})
+        for n, values in pairs.items():
+            existing[n] = existing.get(n, 0) + values
+        for hook, values in class_failures(by_name[source], by_name, pairs).items():
+            _add_hook(inj, source, hook, values)
+    if p.logged:
+        _log_change(inj, dataset, scenario, changed.name, "pci", changed.pci, other.pci)
+
+    severity = round(min(1.0, p.failure_rate / 0.5), 4)
+    record = _record(dataset, scenario, {s: severity for s in sources}, {})
+    record["params"].update({
+        "confused_with": other.name,
+        "pairs": [[s, n] for s in sources for n in pair_names],
+    })
+    inj.ground_truth.append(record)
+
+
 def build_injections(spec: ScenarioFile, cells: Sequence[CellConfig]) -> Injections:
     inj = Injections()
     for scenario in spec.scenarios:
@@ -330,6 +374,8 @@ def build_injections(spec: ScenarioFile, cells: Sequence[CellConfig]) -> Injecti
             _inject_interference_drift(inj, spec.dataset, scenario, cells)
         elif isinstance(scenario, CoverageHole):
             _inject_coverage_hole(inj, spec.dataset, scenario, cells)
+        elif isinstance(scenario, HandoverCluster):
+            _inject_handover_cluster(inj, spec.dataset, scenario, cells)
         elif isinstance(scenario, StepChange):
             _inject_step_change(inj, spec.dataset, scenario, cells)
         else:

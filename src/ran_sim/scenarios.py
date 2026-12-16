@@ -92,6 +92,10 @@ class CoverageHoleParams(_AbruptParams):
     neighbor_load_increase: float = Field(default=0.25, gt=0)
 
 
+class HandoverParams(_AbruptParams):
+    failure_rate: float = Field(gt=0, le=0.6)
+
+
 class _Scenario(_Strict):
     id: str = Field(min_length=1)
     target: Target
@@ -127,8 +131,23 @@ class CoverageHole(_Scenario):
     params: CoverageHoleParams
 
 
+class HandoverCluster(_Scenario):
+    """PCI confusion: the target cell is given the PCI of one of its co-neighbours."""
+
+    type: Literal["handover_cluster"]
+    params: HandoverParams
+
+    @model_validator(mode="after")
+    def _check(self) -> "HandoverCluster":
+        t = self.target
+        if not (isinstance(t, CellTarget) and len(t.cells) == 1 and t.cells[0].startswith("4G_")):
+            raise ValueError(f"{self.id}: handover_cluster targets exactly one LTE cell")
+        return self
+
+
 Scenario = Annotated[
-    Union[InterferenceDrift, Congestion, StepChange, CoverageHole], Field(discriminator="type")
+    Union[InterferenceDrift, Congestion, StepChange, CoverageHole, HandoverCluster],
+    Field(discriminator="type"),
 ]
 
 

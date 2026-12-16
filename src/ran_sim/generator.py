@@ -7,6 +7,7 @@ import pandas as pd
 from pymongo import MongoClient
 from scipy.signal import lfilter
 
+from .handover import handover_class, pair_weights
 from .injectors import build_injections
 from .models import CellConfig, GeneratorConfig, TopologyConfig
 from .scenarios import ScenarioFile
@@ -78,6 +79,8 @@ def generate_kpi_series(
     load_multiplier: float | np.ndarray = 1.0,
     tx_power_offset_db: float | np.ndarray = 0.0,
     bandwidth_factor: float | np.ndarray = 1.0,
+    ho_intra_failure: float | np.ndarray = 0.0,
+    ho_inter_failure: float | np.ndarray = 0.0,
 ) -> pd.DataFrame:
     """Generate hourly KPIs from latent variables for one cell.
 
@@ -105,6 +108,7 @@ def generate_kpi_series(
     - tx_power_offset_db: change in DL transmit power. Propagates to RSRP, DL SINR and
       what depends on them. Unlike rsrp_offset_db it does not touch the uplink.
     - bandwidth_factor: scales PRB capacity and peak link rates.
+    - ho_intra_failure / ho_inter_failure: added handover failure probability.
     """
     params = create_latent_parameters(cell, seed)
     rng = np.random.default_rng(seed)
@@ -253,8 +257,12 @@ def generate_kpi_series(
     erab_setup_sr = np.clip(0.997 + rng.normal(0, 0.002, hours) - stress * 0.002, 0.9, 1.0)
 
     # HO intra SR: high ~99.0%, reduced by stress
-    ho_intra_sr = np.clip(0.990 + rng.normal(0, 0.005, hours) - stress * 0.005, 0.9, 1.0)
-    ho_inter_sr = np.clip(0.985 + rng.normal(0, 0.005, hours) - stress * 0.005, 0.9, 1.0)
+    ho_intra_sr = (
+        np.clip(0.990 + rng.normal(0, 0.005, hours) - stress * 0.005, 0.9, 1.0) - ho_intra_failure
+    )
+    ho_inter_sr = (
+        np.clip(0.985 + rng.normal(0, 0.005, hours) - stress * 0.005, 0.9, 1.0) - ho_inter_failure
+    )
     ho_attempts = rng.integers(0, 100, hours)
 
     # VoLTE KPIs (LTE only)
@@ -328,6 +336,51 @@ def generate_kpi_series(
     }
 
     return pd.DataFrame(data)
+
+
+def generate_ho_relations(
+    cell: CellConfig,
+    by_name: Mapping[str, CellConfig],
+    df: pd.DataFrame,
+    seed: int,
+    *,
+    hooks: Mapping[str, np.ndarray] | None = None,
+    pair_failure: Mapping[str, np.ndarray] | None = None,
+) -> pd.DataFrame:
+    """Hourly attempts and successes for each of the cell's neighbour relations.
+
+    `df` is the cell's series from generate_kpi_series and `hooks` the hooks it was generated
+    with. Attempts split the cell's ho_attempts; a pair succeeds at the cell's healthy success
+    rate for that handover class, minus the pair's own entry in `pair_failure`.
+    """
+    hooks = hooks or {}
+    pair_failure = pair_failure or {}
+    attempts_raw = df["ho_attempts"].to_numpy()
+    present = ~np.isnan(attempts_raw)
+    glitched = attempts_raw == GLITCH_SENTINEL
+    total = np.where(present & ~glitched, attempts_raw, 0).astype(int)
+    split_rng = np.random.default_rng([seed, zlib.crc32(b"ho_split")])
+    split = split_rng.multinomial(total, pair_weights(cell))
+
+    frames = []
+    for j, name in enumerate(cell.neighbors):
+        cls = handover_class(cell, by_name[name])
+        healthy_sr = df[f"ho_{cls}_sr"].to_numpy() + hooks.get(f"ho_{cls}_failure", 0.0)
+        sr = healthy_sr - pair_failure.get(name, 0.0)
+        sr = np.clip(np.where(present & ~glitched, sr, 1.0), 0.0, 1.0)
+        # One stream per pair, so a failure on one pair leaves the other pairs' draws alone.
+        rng = np.random.default_rng([seed, zlib.crc32(name.encode())])
+        attempts = split[:, j].astype(float)
+        successes = rng.binomial(split[:, j], sr).astype(float)
+        attempts[glitched] = GLITCH_SENTINEL
+        successes[glitched] = GLITCH_SENTINEL
+        frames.append(pd.DataFrame({
+            "ts": df["ts"].to_numpy()[present],
+            "neighbor": name,
+            "attempts": attempts[present],
+            "successes": successes[present],
+        }))
+    return pd.concat(frames, ignore_index=True)
 
 
 def generate_all_dataframes(
