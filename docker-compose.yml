@@ -20,23 +20,28 @@ services:
       MONGO_INITDB_DATABASE: ran
 
   generator:
-    build: ./src/ran_sim
+    build:
+      context: .
+      dockerfile: docker/generator.Dockerfile
     depends_on:
       mongo:
         condition: service_healthy
     environment:
-      - MONGO_URI=mongodb://root:example@mongo:27017/ran
+      - MONGO_URI=mongodb://root:example@mongo:27017/ran?authSource=admin
     command: ["python", "-m", "ran_sim", "generate", "--scenario", "config/scenarios/healthy.yaml"]
 
+  # detector, api and dashboard are implemented in later milestones.
   detector:
+    profiles: [later]
     build: ./src/ran_detect
     depends_on:
       mongo:
         condition: service_healthy
     environment:
-      - MONGO_URI=mongodb://root:example@mongo:27017/ran
+      - MONGO_URI=mongodb://root:example@mongo:27017/ran?authSource=admin
 
   api:
+    profiles: [later]
     build: ./src/ran_api
     depends_on:
       mongo:
@@ -44,9 +49,10 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - MONGO_URI=mongodb://root:example@mongo:27017/ran
+      - MONGO_URI=mongodb://root:example@mongo:27017/ran?authSource=admin
 
   dashboard:
+    profiles: [later]
     build: ./dashboard
     depends_on:
       api:

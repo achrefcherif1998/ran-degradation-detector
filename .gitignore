@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+.ipynb_checkpoints/
+
+# Local Claude Code session transcripts
+/11f8bf51-d93e-4ce3-8575-ea5820b76d72.jsonl
+/11f8bf51-d93e-4ce3-8575-ea5820b76d72/
