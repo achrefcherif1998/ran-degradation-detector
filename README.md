@@ -65,6 +65,27 @@ Each scenario writes one record to `ground_truth`; parameter changes (tilt, PCI,
 
 Glitched hours carry the value `-9999` in every KPI and missing values are absent; drop both before computing statistics.
 
+## Baseline and deviations
+
+`ran_detect.baseline` scores every cell-hour against that cell's own history: a robust z-score per KPI, signed so that positive is worse.
+
+```python
+from ran_detect.baseline import compute_deviations, remove_common_mode
+
+result = compute_deviations(kpis)             # one technology; .z, .median, .mad
+z = remove_common_mode(result.z, cells)       # cells: cell_name, tech, area_type
+```
+
+`kpis` is a long frame as read from `kpis_lte` / `kpis_nr` or returned by `generate_all_dataframes`. Glitched and missing hours are handled. Both functions take an optional `flagged` frame (`cell_name`, `ts`) of cell-hours already known to be degraded, which are kept out of baselines and medians. Scoring starts after 14 days of data.
+
+Which direction is worse for each KPI, the MAD floors and the window lengths are in [`config/baseline.yaml`](config/baseline.yaml).
+
+[`notebooks/03_baseline_deviation.ipynb`](notebooks/03_baseline_deviation.ipynb) has the validation results:
+
+- [Figure 12](docs/figures/figure_12.png): share of healthy cell-hours beyond 3 sigma, per KPI
+- [Figure 13](docs/figures/figure_13.png): a network-wide public holiday, before and after common-mode removal
+- [Figure 14](docs/figures/figure_14.png): duct target cells against control cells, by hour of day
+
 ## Development
 
 ```bash
@@ -87,10 +108,10 @@ Tests default to the Compose credentials; set `MONGO_URI` to use another server.
 
 Milestone 0: Repository skeleton and documentation ✅
 Milestone 1: Topology and baseline generator ✅
+Milestone 2: Injectors and ground truth ✅
 
 ## Roadmap
 
-- Milestone 2: Injectors and ground truth
 - Milestone 3: Baseline detection
 - Milestone 4: Feature extraction
 - Milestone 5: Rules and severity

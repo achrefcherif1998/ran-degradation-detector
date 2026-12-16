@@ -1,0 +1,20 @@
+# A public holiday on every cell in the network, for checking common-mode removal.
+dataset:
+  id: m3_holiday
+  seed: 42
+  start: 2024-06-03 # a Monday
+  days: 42
+  warmup_days: 21
+
+scenarios:
+  - id: holiday_lte
+    type: public_holiday
+    target: {tech: lte}
+    start_day: 31 # Thursday 4 July
+    params: {duration_days: 2, load_factor: 0.6}
+
+  - id: holiday_nr
+    type: public_holiday
+    target: {tech: nr}
+    start_day: 31
+    params: {duration_days: 2, load_factor: 0.6}

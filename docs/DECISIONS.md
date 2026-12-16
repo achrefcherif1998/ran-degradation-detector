@@ -39,6 +39,10 @@
 - **Benign events**: Load multipliers only, labelled `benign_event`. Severity is the size of the load change, so it says how anomalous the event is, not how harmful.
 - **change_log has no scenario reference**: The detector reads this collection, so records carry no scenario id or reason.
 - **Routine changes**: Every dataset's `change_log` also contains planned changes drawn from the dataset seed (`src/ran_sim/change_log.py`), covering each parameter an injector can log over the same value ranges, hours and revert pattern, including harmless PCI reuse. They have no KPI effect. Without them, having a change-log entry identified the injected cells with 100% precision; `tests/test_change_log.py` bounds this. Rows are stored sorted by time, so order does not separate the two.
+- **Baseline windows**: Median per cell, KPI, hour of day and day type over the most recent 21 days in which that cell-hour is not flagged. Only days before the scored day are used.
+- **Pooled MAD**: MAD is computed from residuals pooled over +-2 hours and both day types, with small-sample corrections. A MAD per hour x day-type bucket has about 6 samples on weekends and put ~5% of healthy cell-hours beyond 3 sigma (~10% on weekends); pooled, the typical KPI is at ~1%.
+- **Deviation sign**: Positive is worse, per `config/baseline.yaml`. Volumes, user counts, `ho_attempts` and VoLTE traffic are `neutral`: raw sign kept, no worse direction.
+- **Common mode**: Per-hour median z of the cell's technology and area type, excluding flagged cell-hours. Flags are an input; deciding what to flag belongs to the detector.
 
 ## Assumptions
 - MongoDB available in CI as a service container, and locally through Docker Compose
