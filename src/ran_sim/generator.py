@@ -8,26 +8,56 @@ from pymongo import MongoClient
 from scipy.signal import lfilter
 
 from .models import CellConfig, GeneratorConfig
-from .topology import create_latent_parameters, generate_topology, validate_topology
+from .topology import (
+    _load_topology_config,
+    create_latent_parameters,
+    generate_topology,
+    validate_topology,
+)
 
 # Fraction of hourly samples to mark missing
 MISSING_SAMPLE_RATE = 0.005
-# Fraction of hourly counter glitches (implausible sentinel values)
+# Fraction of hourly counter glitches. Every KPI in a glitched hour is set to the sentinel,
+# which is outside the valid range of all of them (including dB and dBm values).
 GLITCH_RATE = 0.002
+GLITCH_SENTINEL = -9999.0
+
+# Peak UL link rate relative to DL, calibrated so that median user UL throughput is
+# about a quarter of DL.
+UL_PEAK_FACTOR = 0.21
+
+# Target within-cell correlation between DL PRB utilization and DL SINR: a busy cell
+# sits among busy neighbours, so inter-cell interference rises with load.
+DL_SINR_LOAD_CORRELATION = -0.30
 
 # 1 Mbps sustained for one hour = 3600 Mbit = 0.45 GB
 MBPS_TO_GB_PER_HOUR = 3600 / 8 / 1000
 
-# LTE-only KPI columns
+# KPI columns that exist for one technology only
 LTE_ONLY_COLS = [
+    "rsrp_avg", "erab_setup_sr", "erab_drop_rate",
     "volte_traffic_erl", "volte_cssr", "volte_drop_rate", "srvcc_ratio",
-    "erab_setup_sr", "erab_drop_rate", "rrc_setup_sr",
 ]
-
-# NR-only KPI columns
 NR_ONLY_COLS = [
     "ss_rsrp_avg", "ul_bler", "sgnb_addition_sr", "scg_drop_rate", "ue_tx_power_avg_dbm",
 ]
+
+
+def calendar_factors(
+    area_type: str, day_seed: int, hours: int, *, weekend: bool = True
+) -> np.ndarray:
+    """Hourly load multiplier shared by all cells of an area type.
+
+    A small random factor per day (same for every cell in the area), times the area's
+    configured weekend factor on Saturdays and Sundays. Hour 0 is a Monday.
+    """
+    cfg = _load_topology_config()["area_params"][area_type]
+    days = -(-hours // 24)
+    rng = np.random.default_rng([day_seed, zlib.crc32(area_type.encode())])
+    daily = np.clip(rng.normal(1.0, cfg["day_variation_sigma"], days), 0.9, 1.1)
+    if weekend:
+        daily[np.arange(days) % 7 >= 5] *= cfg["weekend_factor"]
+    return np.repeat(daily, 24)[:hours]
 
 
 def generate_kpi_series(
@@ -35,6 +65,7 @@ def generate_kpi_series(
     seed: int,
     hours: int = 1008,
     *,
+    day_seed: int | None = None,
     rsrp_offset_db: float | np.ndarray = 0.0,
     load_multiplier: float | np.ndarray = 1.0,
 ) -> pd.DataFrame:
@@ -47,6 +78,9 @@ def generate_kpi_series(
     Reliability KPIs (drop/failure rates) rise mildly with low SINR, low RSRP
     margin and high load, but stay low in healthy conditions so injectors can
     push them into degraded territory.
+
+    day_seed selects the day-level load variation shared by all cells of an area; pass
+    the dataset seed. It defaults to `seed`.
 
     Injection hooks (scalar or one value per hour); the defaults give a healthy cell.
     They do not change the random draws, so a run is directly comparable to the
@@ -68,6 +102,7 @@ def generate_kpi_series(
     # Per-hour noise: small so diurnal shape stays realistic
     diurnal_profile = base_diurnal * rng.normal(1, 0.03, hours)
     diurnal_profile = np.clip(diurnal_profile, 0.2, 2.5)
+    calendar = calendar_factors(cell.area_type, seed if day_seed is None else day_seed, hours)
 
     # TDD capacity layer carries more traffic than FDD
     tdd_mult = params.get("tdd_load_multiplier", 2.0) if cell.duplex_mode == "TDD" else 1.0
@@ -83,7 +118,7 @@ def generate_kpi_series(
     # cross-cell busy-hour PRB targets (p10 20-25%, p50 40-45%, p90 60-70%).
     base_users = params["base_load"] * params["user_scale"] * tdd_mult * cell_load_spread
     user_counts = np.clip(
-        base_users * diurnal_profile * load_multiplier, 0, 500
+        base_users * diurnal_profile * calendar * load_multiplier, 0, 500
     ).astype(int)
 
     # Slow, mean-reverting path loss variation (AR(1), stationary std 2 dB). A healthy
@@ -115,13 +150,27 @@ def generate_kpi_series(
         -120,
         -70,
     )
-    if cell.facing_sea:
-        noise_floor += rng.normal(0, 3, hours)  # coastal ducting raises UL noise
-        noise_floor = np.clip(noise_floor, -120, -70)
+    # No ducting here: the healthy baseline must not depend on facing_sea. Duct
+    # interference is added only by the Milestone 2 injector, on TDD cells.
+    # PRB capacity: B40 (40 MHz) = 150 PRBs, B20/B3/B1/n28 (20 MHz) = 75 PRBs
+    prb_capacity_dl = 150 if cell.band in ("B40", "B38", "n78") else 75
+    prb_util_dl = np.clip(user_counts / prb_capacity_dl * 100, 0, 100)
+
+    # DL SINR loss from inter-cell interference, linear in PRB utilization. The slope is
+    # set from the cell's healthy load profile (never from load_multiplier), so that the
+    # within-cell correlation lands near DL_SINR_LOAD_CORRELATION for quiet and busy cells.
+    healthy_prb = np.clip(base_users * base_diurnal[:hours] * calendar / prb_capacity_dl * 100, 0, 100)
+    sinr_noise_std = params["sinr_sigma"] * 0.5
+    other_sinr_std = np.hypot(sinr_noise_std, drift_std * 0.5)
+    r = DL_SINR_LOAD_CORRELATION
+    db_per_prb = -r / np.sqrt(1 - r**2) * other_sinr_std / max(float(healthy_prb.std()), 1.0)
 
     sinr_ul = np.clip(rsrp - noise_floor, -20, 30)
     sinr_dl = np.clip(
-        params["sinr_mu"] + rng.normal(0, params["sinr_sigma"] * 0.5, hours) + path_loss * 0.5,
+        params["sinr_mu"]
+        + rng.normal(0, sinr_noise_std, hours)
+        + path_loss * 0.5
+        - db_per_prb * (prb_util_dl - healthy_prb.mean()),
         -20,
         30,
     )
@@ -133,8 +182,6 @@ def generate_kpi_series(
     # PRB utilization: base_load * diurnal scaled to realistic range
     # Target busy-hour: p10 20-25%, median 40-45%, p90 60-70%, p99 < 85%
     # PRB capacity: B40 (40 MHz) = 150 PRBs, B20/B3/B1/n28 (20 MHz) = 75 PRBs
-    prb_capacity_dl = 150 if cell.band in ("B40", "B38", "n78") else 75
-    prb_util_dl = np.clip(user_counts / prb_capacity_dl * 100, 0, 100)
     ul_load_ratio = np.clip(rng.normal(0.55, 0.06, hours), 0.3, 0.8)
     prb_util_ul = prb_util_dl * ul_load_ratio
 
@@ -147,7 +194,7 @@ def generate_kpi_series(
     peak_se_bps_hz = 4.0
     cell_peak_mbps = bandwidth_mhz * peak_se_bps_hz
     dl_link_mbps = cell_peak_mbps * np.clip((sinr_dl + 5.0) / 25.0, 0.05, 1.0)
-    ul_link_mbps = cell_peak_mbps * np.clip((sinr_ul + 5.0) / 25.0, 0.05, 1.0)
+    ul_link_mbps = cell_peak_mbps * UL_PEAK_FACTOR * np.clip((sinr_ul + 5.0) / 25.0, 0.05, 1.0)
     dl_cell_mbps = dl_link_mbps * prb_util_dl / 100
     ul_cell_mbps = ul_link_mbps * prb_util_ul / 100
     dl_tput_mbps = dl_link_mbps * np.maximum(1 - prb_util_dl / 100, 0.05)
@@ -216,75 +263,56 @@ def generate_kpi_series(
     def apply(arr: np.ndarray) -> np.ndarray:
         result = arr.astype(float).copy()
         result[missing_mask] = np.nan
-        glitch_idx = np.where(glitch_mask)[0]
-        if len(glitch_idx) == 0:
-            return result
-        glitch_vals = arr[glitch_idx]
-        is_rate = np.abs(glitch_vals) <= 1.0
-        is_neg = (glitch_vals < 0) & (~is_rate)
-        result[glitch_idx] = np.where(
-            is_rate,
-            1.5,
-            np.where(is_neg, 0.0, -1.0),
-        )
+        result[glitch_mask] = GLITCH_SENTINEL
         return result
 
-    # Common columns (LTE + NR)
-    data: Dict[str, List] = {
-        "ts": timestamps,
-        "meta": [{"dataset_id": "", "cell_name": cell.name}] * hours,
-        "rsrp_avg": apply(rsrp).tolist(),
-        "sinr_dl_avg": apply(sinr_dl).tolist(),
-        "sinr_ul_pusch": apply(sinr_ul).tolist(),
-        "ul_interference_dbm": apply(noise_floor).tolist(),
-        "cqi_avg": apply(cqi_dl).tolist(),
-        "prb_util_dl": apply(prb_util_dl).tolist(),
-        "prb_util_ul": apply(prb_util_ul).tolist(),
-        "rrc_users_avg": apply(rrc_users_avg).tolist(),
-        "rrc_users_max": apply(rrc_users_max).tolist(),
-        "dl_volume_gb": apply(dl_cell_mbps * MBPS_TO_GB_PER_HOUR).tolist(),
-        "ul_volume_gb": apply(ul_cell_mbps * MBPS_TO_GB_PER_HOUR).tolist(),
-        "user_dl_tput_mbps": apply(dl_tput_mbps).tolist(),
-        "user_ul_tput_mbps": apply(ul_tput_mbps).tolist(),
-        "ul_mcs_avg": apply(ul_mcs).tolist(),
-        # Accessibility / retainability
-        "rrc_setup_sr": apply(rrc_setup_sr).tolist(),
-        "erab_setup_sr": apply(erab_setup_sr).tolist(),
-        "erab_drop_rate": apply(erab_drop_rate).tolist(),
-        # Mobility
-        "ho_intra_sr": apply(ho_intra_sr).tolist(),
-        "ho_inter_sr": apply(ho_inter_sr).tolist(),
-        "ho_attempts": apply(ho_attempts).tolist(),
-    }
-
-    if cell.name.startswith("4G_"):
-        # LTE-only columns
-        data.update({
-            "volte_traffic_erl": apply(volte_traffic_erl).tolist(),
-            "volte_cssr": apply(volte_cssr).tolist(),
-            "volte_drop_rate": apply(volte_drop_rate).tolist(),
-            "srvcc_ratio": apply(srvcc_ratio).tolist(),
-            # NR columns as NaN for LTE
-            "ss_rsrp_avg": [np.nan] * hours,
-            "ul_bler": [np.nan] * hours,
-            "sgnb_addition_sr": [np.nan] * hours,
-            "scg_drop_rate": [np.nan] * hours,
-            "ue_tx_power_avg_dbm": [np.nan] * hours,
+    is_lte = cell.name.startswith("4G_")
+    kpis: Dict[str, np.ndarray] = {}
+    if is_lte:
+        kpis["rsrp_avg"] = rsrp
+    else:
+        kpis["ss_rsrp_avg"] = ss_rsrp_avg
+    kpis.update({
+        "sinr_dl_avg": sinr_dl,
+        "sinr_ul_pusch": sinr_ul,
+        "ul_interference_dbm": noise_floor,
+        "cqi_avg": cqi_dl,
+        "prb_util_dl": prb_util_dl,
+        "prb_util_ul": prb_util_ul,
+        "rrc_users_avg": rrc_users_avg,
+        "rrc_users_max": rrc_users_max,
+        "dl_volume_gb": dl_cell_mbps * MBPS_TO_GB_PER_HOUR,
+        "ul_volume_gb": ul_cell_mbps * MBPS_TO_GB_PER_HOUR,
+        "user_dl_tput_mbps": dl_tput_mbps,
+        "user_ul_tput_mbps": ul_tput_mbps,
+        "ul_mcs_avg": ul_mcs,
+        "rrc_setup_sr": rrc_setup_sr,
+        "ho_intra_sr": ho_intra_sr,
+        "ho_inter_sr": ho_inter_sr,
+        "ho_attempts": ho_attempts,
+    })
+    if is_lte:
+        kpis.update({
+            "erab_setup_sr": erab_setup_sr,
+            "erab_drop_rate": erab_drop_rate,
+            "volte_traffic_erl": volte_traffic_erl,
+            "volte_cssr": volte_cssr,
+            "volte_drop_rate": volte_drop_rate,
+            "srvcc_ratio": srvcc_ratio,
         })
     else:
-        # NR-only columns
-        data.update({
-            "ss_rsrp_avg": apply(ss_rsrp_avg).tolist(),
-            "ul_bler": apply(ul_bler).tolist(),
-            "sgnb_addition_sr": apply(sgnb_addition_sr).tolist(),
-            "scg_drop_rate": apply(scg_drop_rate).tolist(),
-            "ue_tx_power_avg_dbm": apply(ue_tx_power_avg_dbm).tolist(),
-            # LTE columns as NaN for NR
-            "volte_traffic_erl": [np.nan] * hours,
-            "volte_cssr": [np.nan] * hours,
-            "volte_drop_rate": [np.nan] * hours,
-            "srvcc_ratio": [np.nan] * hours,
+        kpis.update({
+            "ul_bler": ul_bler,
+            "sgnb_addition_sr": sgnb_addition_sr,
+            "scg_drop_rate": scg_drop_rate,
+            "ue_tx_power_avg_dbm": ue_tx_power_avg_dbm,
         })
+
+    data: Dict[str, Any] = {
+        "ts": timestamps,
+        "meta": [{"dataset_id": "", "cell_name": cell.name}] * hours,
+        **{name: apply(values) for name, values in kpis.items()},
+    }
 
     return pd.DataFrame(data)
 
@@ -302,7 +330,7 @@ def generate_all_dataframes(config: GeneratorConfig) -> Tuple[pd.DataFrame, pd.D
     for site in sites.values():
         for cell in site.cells_lte:
             cell_seed = (config.seed + zlib.crc32(cell.name.encode())) % 2**31
-            df = generate_kpi_series(cell, seed=cell_seed)
+            df = generate_kpi_series(cell, seed=cell_seed, day_seed=config.seed)
             df["site"] = cell.site
             df["area_type"] = cell.area_type
             df["duplex_mode"] = cell.duplex_mode
@@ -310,7 +338,7 @@ def generate_all_dataframes(config: GeneratorConfig) -> Tuple[pd.DataFrame, pd.D
             lte_docs.extend(df.to_dict("records"))
         for cell in site.cells_nr:
             cell_seed = (config.seed + zlib.crc32(cell.name.encode())) % 2**31
-            df = generate_kpi_series(cell, seed=cell_seed)
+            df = generate_kpi_series(cell, seed=cell_seed, day_seed=config.seed)
             df["site"] = cell.site
             df["area_type"] = cell.area_type
             df["duplex_mode"] = cell.duplex_mode

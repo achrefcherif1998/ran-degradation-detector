@@ -16,12 +16,14 @@ class CellConfig(BaseModel):
     lon: float
     area_type: str
     distance_to_coast_km: float
-    facing_sea: bool
+    facing_sea: float = Field(ge=0.0, le=1.0)
     neighbors: List[str]
     anchor_lte_cell: Optional[str] = None
 
 class SiteConfig(BaseModel):
     name: str
+    lat: float
+    lon: float
     area_type: str
     distance_to_coast_km: float
     cells_lte: List[CellConfig]

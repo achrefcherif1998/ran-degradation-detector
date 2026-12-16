@@ -10,8 +10,10 @@ area_params:
     noise_floor_base: -100
     noise_floor_std: 4
     load_factor: 0.45
-    user_scale: 67
+    user_scale: 71
     cell_load_sigma: 0.35
+    weekend_factor: 0.82
+    day_variation_sigma: 0.03
     diurnal_shape:
       0: 0.22
       1: 0.21
@@ -38,7 +40,6 @@ area_params:
       22: 0.50
       23: 0.40
     tdd_load_multiplier: 2.0
-    coastal_interference_factor: 3.0
   suburban:
     rsrp_base: -90
     rsrp_std: 5
@@ -47,8 +48,10 @@ area_params:
     noise_floor_base: -104
     noise_floor_std: 4
     load_factor: 0.38
-    user_scale: 84
+    user_scale: 86
     cell_load_sigma: 0.35
+    weekend_factor: 0.92
+    day_variation_sigma: 0.03
     diurnal_shape:
       0: 0.28
       1: 0.26
@@ -75,7 +78,6 @@ area_params:
       22: 0.5
       23: 0.4
     tdd_load_multiplier: 2.0
-    coastal_interference_factor: 3.0
   rural:
     rsrp_base: -95
     rsrp_std: 4
@@ -84,8 +86,10 @@ area_params:
     noise_floor_base: -108
     noise_floor_std: 3
     load_factor: 0.3
-    user_scale: 123
+    user_scale: 120
     cell_load_sigma: 0.35
+    weekend_factor: 1.08
+    day_variation_sigma: 0.03
     diurnal_shape:
       0: 0.25
       1: 0.24
@@ -112,17 +116,18 @@ area_params:
       22: 0.4
       23: 0.35
     tdd_load_multiplier: 2.0
-    coastal_interference_factor: 3.0
   coastal:
     rsrp_base: -88
     rsrp_std: 6
     sinr_base: 10
     sinr_std: 5
-    noise_floor_base: -96
-    noise_floor_std: 5
+    noise_floor_base: -104
+    noise_floor_std: 4
     load_factor: 0.42
-    user_scale: 75
+    user_scale: 71
     cell_load_sigma: 0.35
+    weekend_factor: 1.2
+    day_variation_sigma: 0.03
     diurnal_shape:
       0: 0.28
       1: 0.26
@@ -149,128 +154,34 @@ area_params:
       22: 0.5
       23: 0.4
     tdd_load_multiplier: 2.0
-    coastal_interference_factor: 3.0
-sites:
-  site_1:
-    area_type: coastal
-    distance_to_coast_km: 2.5
-  site_2:
-    area_type: coastal
-    distance_to_coast_km: 4.0
-  site_3:
-    area_type: coastal
-    distance_to_coast_km: 1.0
-  site_4:
-    area_type: suburban
-    distance_to_coast_km: 8.0
-  site_5:
-    area_type: suburban
-    distance_to_coast_km: 12.0
-  site_6:
-    area_type: rural
-    distance_to_coast_km: 18.0
-  site_7:
-    area_type: rural
-    distance_to_coast_km: 25.0
-  site_8:
-    area_type: rural
-    distance_to_coast_km: 32.0
-  site_9:
-    area_type: suburban
-    distance_to_coast_km: 10.0
-  site_10:
-    area_type: coastal
-    distance_to_coast_km: 3.0
-  site_11:
-    area_type: coastal
-    distance_to_coast_km: 5.0
-  site_12:
-    area_type: suburban
-    distance_to_coast_km: 14.0
-  site_13:
-    area_type: rural
-    distance_to_coast_km: 20.0
-  site_14:
-    area_type: rural
-    distance_to_coast_km: 28.0
-  site_15:
-    area_type: rural
-    distance_to_coast_km: 35.0
-  site_16:
-    area_type: suburban
-    distance_to_coast_km: 9.0
-  site_17:
-    area_type: coastal
-    distance_to_coast_km: 2.0
-  site_18:
-    area_type: coastal
-    distance_to_coast_km: 6.0
-  site_19:
-    area_type: suburban
-    distance_to_coast_km: 11.0
-  site_20:
-    area_type: rural
-    distance_to_coast_km: 22.0
-  site_21:
-    area_type: rural
-    distance_to_coast_km: 30.0
-  site_22:
-    area_type: rural
-    distance_to_coast_km: 38.0
-  site_23:
-    area_type: suburban
-    distance_to_coast_km: 13.0
-  site_24:
-    area_type: coastal
-    distance_to_coast_km: 3.5
-  site_25:
-    area_type: coastal
-    distance_to_coast_km: 4.5
-  site_26:
-    area_type: suburban
-    distance_to_coast_km: 15.0
-  site_27:
-    area_type: rural
-    distance_to_coast_km: 24.0
-  site_28:
-    area_type: rural
-    distance_to_coast_km: 33.0
-  site_29:
-    area_type: rural
-    distance_to_coast_km: 39.0
-  site_30:
-    area_type: suburban
-    distance_to_coast_km: 7.0
-  site_31:
-    area_type: coastal
-    distance_to_coast_km: 1.5
-  site_32:
-    area_type: coastal
-    distance_to_coast_km: 5.5
-  site_33:
-    area_type: suburban
-    distance_to_coast_km: 16.0
-  site_34:
-    area_type: rural
-    distance_to_coast_km: 26.0
-  site_35:
-    area_type: rural
-    distance_to_coast_km: 34.0
-  site_36:
-    area_type: rural
-    distance_to_coast_km: 40.0
-  site_37:
-    area_type: suburban
-    distance_to_coast_km: 6.0
-  site_38:
-    area_type: coastal
-    distance_to_coast_km: 3.0
-  site_39:
-    area_type: coastal
-    distance_to_coast_km: 4.0
-  site_40:
-    area_type: suburban
-    distance_to_coast_km: 17.0
+# Synthetic Cap Bon-like peninsula. Points are [lat, lon].
+geography:
+  # Sea-facing boundary, from the north-west base, around the north-eastern tip,
+  # down to the south-east base.
+  coastline:
+    - [36.72, 10.55]
+    - [36.82, 10.62]
+    - [36.93, 10.73]
+    - [37.02, 10.88]
+    - [37.08, 11.03]
+    - [37.00, 11.10]
+    - [36.88, 11.12]
+    - [36.75, 11.05]
+    - [36.62, 10.97]
+    - [36.48, 10.86]
+    - [36.38, 10.75]
+  # Closes the land polygon on the mainland side. Not coast.
+  land_border:
+    - [36.38, 10.45]
+    - [36.72, 10.45]
+  urban_centres:
+    - [36.50, 10.61]
+    - [36.64, 10.69]
+    - [36.75, 10.82]
+    - [36.89, 10.94]
+  urban_radius_km: 4.0
+  suburban_radius_km: 12.0
+  coastal_band_km: 5.0
 scenarios:
   - name: healthy
     type: baseline

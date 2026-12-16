@@ -56,5 +56,9 @@ def test_generator_smoke(mongo_client):
         assert db.kpis_nr.count_documents({"meta.dataset_id": dataset_id}) == 80_640
         assert len(db.kpis_lte.distinct("meta.cell_name")) == 200
         assert len(db.kpis_nr.distinct("meta.cell_name")) == 80
+
+        for field in ("erab_drop_rate", "erab_setup_sr", "rsrp_avg", "volte_cssr", "srvcc_ratio"):
+            assert db.kpis_nr.count_documents({field: {"$exists": True}}, limit=1) == 0, field
+        assert db.kpis_lte.count_documents({"ss_rsrp_avg": {"$exists": True}}, limit=1) == 0
     finally:
         mongo_client.drop_database(database)

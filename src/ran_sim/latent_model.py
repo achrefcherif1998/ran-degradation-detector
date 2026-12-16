@@ -17,7 +17,6 @@ class PhysicalParams(BaseModel):
     load_factor: float  # 0-1 multiplier for PRB utilization
     diurnal_shape: Dict[int, float]  # hour -> multiplier (0-23)
     tdd_load_multiplier: float = 2.0  # TDD carries more traffic
-    coastal_interference_factor: float = 3.0  # dB boost for facing_sea cells
 
 class CellLatent(BaseModel):
     cell_id: int
@@ -26,7 +25,7 @@ class CellLatent(BaseModel):
     duplex_mode: str  # "FDD" or "TDD"
     band: str
     area_type: str
-    facing_sea: bool
+    facing_sea: float
     distance_to_coast_km: float
 
     rsrp_mu: float
@@ -40,7 +39,6 @@ class CellLatent(BaseModel):
 
     prb_capacity_dl: float = 75  # PRBs used at 100% load
     prb_capacity_ul: float = 75
-    coastal_interference_factor: float = 3.0  # dB
 
     def generate_kpi_series(self, seed: int, hours: int = 1008) -> pd.DataFrame:
         """Generate hourly KPIs from latent variables"""
@@ -69,8 +67,6 @@ class CellLatent(BaseModel):
 
         # UL noise floor (coastal adjustment)
         noise_floor = self.noise_floor_mu + rng.normal(0, self.noise_floor_sigma, hours)
-        if self.facing_sea:
-            noise_floor += rng.normal(0, self.coastal_interference_factor, hours)
         noise_floor = np.clip(noise_floor, -120, -70)
 
         # SINR calculations

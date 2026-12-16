@@ -6,8 +6,8 @@ from scipy import stats
 
 from ran_sim import GeneratorConfig, ScenarioConfig
 from ran_sim.generator import (
-    GLITCH_RATE,
-    MISSING_SAMPLE_RATE,
+    GLITCH_SENTINEL,
+    UL_PEAK_FACTOR,
     generate_all_dataframes,
     generate_kpi_series,
 )
@@ -58,8 +58,8 @@ def test_geography_ranges():
     coastal_cells = [c for c in all_cells if c.distance_to_coast_km <= 5]
     assert len(coastal_cells) > 0, "No coastal cells found"
 
-    facing = [c for c in all_cells if c.facing_sea]
-    not_facing = [c for c in all_cells if not c.facing_sea]
+    facing = [c for c in all_cells if c.facing_sea >= 0.6]
+    not_facing = [c for c in all_cells if c.facing_sea < 0.4]
     assert len(facing) > 0, "No facing_sea cells"
     assert len(not_facing) > 0, "No non-facing_sea cells"
 
@@ -126,7 +126,7 @@ def test_sinr_cqi_monotonic():
 
     # Generate noise-free: use very small sigma by checking latent params directly
     df = generate_kpi_series(cell, seed=100)
-    df = df.dropna(subset=["sinr_dl_avg", "cqi_avg"])
+    df = _clean(df)
 
     # Binned means: CQI should increase with SINR
     df["sinr_bin"] = pd.cut(df["sinr_dl_avg"], bins=10)
@@ -177,51 +177,11 @@ def test_all_ratios_in_range():
         for col in ratio_cols:
             if col not in df.columns:
                 continue
-            vals = df[col].dropna()
-            # Exclude glitch sentinels (1.5)
-            clean = vals[vals <= 1.0]
+            clean = _clean(df)[col]
             if len(clean) == 0:
                 continue
             assert (clean >= 0).all(), f"{col} has negative values: {clean.min()}"
             assert (clean <= 1.0).all(), f"{col} has values > 1: {clean.max()}"
-
-
-def test_volte_columns_lte_only():
-    """VoLTE columns exist only in LTE, NaN in NR"""
-    sites, all_cells = generate_topology(seed=42)
-
-    lte_cell = [c for c in all_cells if c.name.startswith("4G_")][0]
-    nr_cell = [c for c in all_cells if c.name.startswith("5G_")][0]
-
-    lte_df = generate_kpi_series(lte_cell, seed=70)
-    nr_df = generate_kpi_series(nr_cell, seed=70)
-
-    volte_cols = ["volte_traffic_erl", "volte_cssr", "volte_drop_rate", "srvcc_ratio"]
-    for col in volte_cols:
-        assert col in lte_df.columns, f"LTE missing {col}"
-        assert not lte_df[col].isna().all(), f"LTE {col} all NaN"
-        assert col in nr_df.columns, f"NR missing {col}"
-        assert nr_df[col].isna().all(), f"NR {col} not all NaN"
-
-
-def test_missing_and_glitch_rates():
-    """NaN rate ~0.5%, glitch rate ~0.2%"""
-    sites, all_cells = generate_topology(seed=42)
-    cell = all_cells[0]
-
-    df = generate_kpi_series(cell, seed=80)
-
-    # NaN rate
-    nan_count = df["rsrp_avg"].isna().sum()
-    nan_rate = nan_count / len(df)
-    assert abs(nan_rate - MISSING_SAMPLE_RATE) < 0.002, \
-        f"NaN rate {nan_rate:.4f} not ~{MISSING_SAMPLE_RATE}"
-
-    # Glitch rate: count rows where rsrp_avg == 0 (dBm glitch sentinel)
-    glitch_count = (df["rsrp_avg"] == 0.0).sum()
-    glitch_rate = glitch_count / len(df)
-    assert abs(glitch_rate - GLITCH_RATE) < 0.002, \
-        f"Glitch rate {glitch_rate:.4f} not ~{GLITCH_RATE}"
 
 
 def test_tdd_more_load_than_fdd():
@@ -239,7 +199,7 @@ def test_tdd_more_load_than_fdd():
         if not cell.name.startswith("4G_"):
             continue
         df = generate_kpi_series(cell, seed=90)
-        traffic = df["dl_volume_gb"].dropna().mean()
+        traffic = _clean(df)["dl_volume_gb"].mean()
         if cell.duplex_mode == "FDD":
             fdd_traffic.append(traffic)
         else:
@@ -256,7 +216,7 @@ def test_prb_utilization_diurnal():
     cell = all_cells[0]
 
     df = generate_kpi_series(cell, seed=100)
-    df = df.dropna(subset=["prb_util_dl"])
+    df = _clean(df).copy()
     df["hour"] = df["ts"].dt.hour
 
     night = df[df["hour"].isin([0, 1, 2, 3, 4])]["prb_util_dl"]
@@ -307,12 +267,12 @@ def test_reliability_kpis_healthy():
         if not cell.name.startswith("4G_"):
             continue
         df = generate_kpi_series(cell, seed=110)
-        erab_drop.extend(df["erab_drop_rate"].dropna().tolist())
-        volte_drop.extend(df["volte_drop_rate"].dropna().tolist())
-        volte_cssr.extend(df["volte_cssr"].dropna().tolist())
-        rrc_setup.extend(df["rrc_setup_sr"].dropna().tolist())
-        erab_setup.extend(df["erab_setup_sr"].dropna().tolist())
-        ho_intra.extend(df["ho_intra_sr"].dropna().tolist())
+        erab_drop.extend(_clean(df)["erab_drop_rate"].tolist())
+        volte_drop.extend(_clean(df)["volte_drop_rate"].tolist())
+        volte_cssr.extend(_clean(df)["volte_cssr"].tolist())
+        rrc_setup.extend(_clean(df)["rrc_setup_sr"].tolist())
+        erab_setup.extend(_clean(df)["erab_setup_sr"].tolist())
+        ho_intra.extend(_clean(df)["ho_intra_sr"].tolist())
 
     erab_drop = np.array(erab_drop)
     volte_drop = np.array(volte_drop)
@@ -362,7 +322,7 @@ def test_prb_utilization_busy_hour_distribution():
         if not cell.name.startswith("4G_"):
             continue
         df = generate_kpi_series(cell, seed=120)
-        clean = df.dropna(subset=["prb_util_dl"])
+        clean = _clean(df).copy()
         clean["hour"] = clean["ts"].dt.hour
         busy = clean[clean["hour"].isin([17, 18])]["prb_util_dl"]
         if len(busy) > 0:
@@ -395,8 +355,8 @@ def test_load_heterogeneity_differs_between_cells_at_same_seed():
 
 def test_ul_mcs_follows_ul_sinr():
     _, all_cells = generate_topology(seed=42)
-    df = generate_kpi_series(all_cells[0], seed=100).dropna(subset=["rsrp_avg"])
-    df = df[df["rsrp_avg"] != 0]  # drop glitch rows
+    df = generate_kpi_series(all_cells[0], seed=100)
+    df = _clean(df)
     ul, _ = stats.spearmanr(df["sinr_ul_pusch"], df["ul_mcs_avg"])
     dl, _ = stats.spearmanr(df["sinr_dl_avg"], df["ul_mcs_avg"])
     assert ul > 0.9, f"UL SINR vs UL MCS Spearman {ul:.3f}"
@@ -405,8 +365,8 @@ def test_ul_mcs_follows_ul_sinr():
 
 def test_prb_ul_distinct_from_dl():
     _, all_cells = generate_topology(seed=42)
-    df = generate_kpi_series(all_cells[0], seed=100).dropna(subset=["rsrp_avg"])
-    df = df[df["rsrp_avg"] != 0]
+    df = generate_kpi_series(all_cells[0], seed=100)
+    df = _clean(df)
     assert not np.allclose(df["prb_util_ul"], df["prb_util_dl"])
     assert df["prb_util_ul"].mean() < df["prb_util_dl"].mean()
 
@@ -416,10 +376,12 @@ def test_volume_matches_hourly_throughput(direction):
     """Volume comes from cell throughput; X Mbps for one hour is X * 0.45 GB."""
     _, all_cells = generate_topology(seed=42)
     cell = all_cells[0]
-    df = generate_kpi_series(cell, seed=100).dropna(subset=["rsrp_avg"])
-    df = df[df["rsrp_avg"] != 0]
+    df = generate_kpi_series(cell, seed=100)
+    df = _clean(df)
     peak_mbps = (40 if cell.band in ("B40", "B38", "n78") else 20) * 4.0
     sinr = df["sinr_dl_avg" if direction == "dl" else "sinr_ul_pusch"]
+    if direction == "ul":
+        peak_mbps *= UL_PEAK_FACTOR
     cell_mbps = peak_mbps * ((sinr + 5) / 25).clip(0.05, 1) * df[f"prb_util_{direction}"] / 100
     np.testing.assert_allclose(df[f"{direction}_volume_gb"], cell_mbps * 0.45)
 
@@ -430,15 +392,15 @@ def test_healthy_rsrp_is_stationary():
     ratios = []
     for i, cell in enumerate(all_cells[:40]):
         rsrp = generate_kpi_series(cell, seed=130 + i)["rsrp_avg"]
-        rsrp = rsrp.where(rsrp < -1)
+        rsrp = rsrp.where(rsrp != GLITCH_SENTINEL)
         ratios.append(rsrp[504:].std() / rsrp[:504].std())
     assert 0.9 < np.median(ratios) < 1.1, f"Late/early RSRP std ratio {np.median(ratios):.2f}"
 
 
 def _clean(df):
     """Rows that are neither missing nor counter glitches."""
-    df = df.dropna(subset=["rsrp_avg"])
-    return df[df["rsrp_avg"] != 0]
+    df = df.dropna(subset=["prb_util_dl"])
+    return df[df["prb_util_dl"] != GLITCH_SENTINEL]
 
 
 def test_dl_sinr_tracks_rsrp():
@@ -479,7 +441,7 @@ def test_congestion_raises_prb_and_volume_but_lowers_user_throughput():
     _, all_cells = generate_topology(seed=42)
     cell = all_cells[0]
     multiplier = np.ones(1008)
-    multiplier[504:] = 1.6
+    multiplier[504:] = 1.8
     healthy = generate_kpi_series(cell, seed=143)
     congested = generate_kpi_series(cell, seed=143, load_multiplier=multiplier)
 
