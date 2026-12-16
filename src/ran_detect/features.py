@@ -4,6 +4,7 @@ A window ending at T covers the hours in [T - window_hours, T), with `context_da
 before it for onset, step and slope features. Nothing at or after T is read: the deviation
 scores are causal, and every other input is cut at T.
 """
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Sequence
@@ -167,7 +168,8 @@ def peak_slope(x: np.ndarray) -> np.ndarray:
     """Theil-Sen slope, per day, of each day's highest 3-hour mean."""
     days = x.shape[1] // 24
     blocks = x[:, -days * 24 :].reshape(len(x) * days, 24)
-    with np.errstate(all="ignore"):
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", category=RuntimeWarning)  # days with no data
         peaks = np.nanmax(_rolling_mean(blocks, 3), axis=1).reshape(len(x), days)
         i, j = np.triu_indices(days, k=1)
         return np.nanmedian((peaks[:, j] - peaks[:, i]) / (j - i), axis=1)
@@ -322,6 +324,116 @@ def _window_features(
     return out
 
 
+# --- context ---
+
+
+def change_within_24h(change_log: pd.DataFrame, names: Sequence[str], end: pd.Timestamp) -> np.ndarray:
+    """1 for cells with any logged parameter change in the 24 hours before `end`."""
+    recent = change_log[(change_log["ts"] >= end - pd.Timedelta(hours=24)) & (change_log["ts"] < end)]
+    return np.isin(np.asarray(names), recent["cell_name"].unique()).astype(int)
+
+
+def pair_features(
+    cells: pd.DataFrame,
+    change_log: pd.DataFrame,
+    ho_relations: pd.DataFrame,
+    end: pd.Timestamp,
+    config: FeatureConfig,
+) -> pd.DataFrame:
+    """Per LTE cell: PCI confusion on a relation that matters, and its worst relation.
+
+    pci_confusion_ho is 1 if two of the cell's neighbours share a PCI, or a neighbour has the
+    cell's own PCI, and at least one relation involved carries `significant_ho_share` of the
+    cell's handover attempts over the trailing week. PCIs are as configured just before `end`.
+    A conflict is not a fault by itself; ho_worst_pair_fail says whether handovers fail.
+    """
+    lte = cells[cells["tech"] == "lte"]
+    pci = dict(zip(lte["cell_name"], lte["pci"], strict=True))
+    changes = change_log[(change_log["parameter"] == "pci") & (change_log["ts"] < end)]
+    for row in changes.sort_values("ts").itertuples():
+        if row.cell_name in pci:
+            pci[row.cell_name] = int(row.new_value)
+
+    rel = ho_relations
+    rel = rel[(rel["ts"] < end) & (rel["ts"] >= end - pd.Timedelta(days=7))]
+    rel = rel[(rel["attempts"] != GLITCH_SENTINEL) & (rel["successes"] != GLITCH_SENTINEL)]
+    week = rel.groupby(["cell_name", "neighbor"])["attempts"].sum()
+    share = week / week.groupby(level="cell_name").transform("sum")
+    recent = (
+        rel[rel["ts"] >= end - pd.Timedelta(hours=config.window_hours)]
+        .groupby(["cell_name", "neighbor"])[["attempts", "successes"]].sum()
+    )
+    recent = recent[recent["attempts"] >= config.min_pair_attempts]
+    failure = 1 - recent["successes"] / recent["attempts"]
+    worst = failure.groupby(level="cell_name").max()
+
+    strong = {pair for pair, value in share.items() if value >= config.significant_ho_share}
+    confused = {}
+    for name, neighbors in zip(lte["cell_name"], lte["neighbors"], strict=True):
+        seen = [pci.get(n) for n in neighbors]
+        confused[name] = float(any(
+            (seen.count(seen[i]) > 1 or seen[i] == pci[name]) and (name, n) in strong
+            for i, n in enumerate(neighbors)
+        ))
+    out = pd.DataFrame({"pci_confusion_ho": pd.Series(confused, dtype=float)})
+    out["ho_worst_pair_fail"] = worst.reindex(out.index)
+    return out
+
+
+def neighbor_share(cells: pd.DataFrame, affected: pd.Series) -> pd.Series:
+    """Share of each cell's neighbours that are affected; NaN for a cell with none."""
+    pairs = cells.set_index("cell_name")["neighbors"].explode()
+    values = pairs.map(affected.astype(float))
+    return values.astype(float).groupby(level=0).mean().reindex(cells["cell_name"])
+
+
+def other_technology_share(cells: pd.DataFrame, share: pd.Series) -> pd.Series:
+    """Highest share of bad hours among the other technology's cells at the same site."""
+    table = cells[["cell_name", "tech", "site"]].assign(share=cells["cell_name"].map(share))
+    worst = table.groupby(["site", "tech"])["share"].max()
+    other = table["tech"].map({"lte": "nr", "nr": "lte"})
+    values = worst.reindex(pd.MultiIndex.from_arrays([table["site"], other])).to_numpy()
+    return pd.Series(values, index=table["cell_name"])
+
+
+def volte_share_on_tdd(cells: pd.DataFrame, volte: pd.Series) -> pd.Series:
+    """Share of the site's VoLTE traffic that is carried by its TDD cells."""
+    table = cells[["cell_name", "site", "duplex_mode"]].assign(erl=cells["cell_name"].map(volte))
+    total = table.groupby("site")["erl"].sum()
+    tdd = table[table["duplex_mode"] == "TDD"].groupby("site")["erl"].sum()
+    share = tdd.reindex(total.index, fill_value=0.0) / total.where(total > 0)
+    return pd.Series(table["site"].map(share).to_numpy(), index=table["cell_name"])
+
+
+def _context(
+    rows: pd.DataFrame,
+    visible: Inputs,
+    scores: Mapping[str, _Scores],
+    end: pd.Timestamp,
+    config: FeatureConfig,
+) -> pd.DataFrame:
+    cells = visible.cells[visible.cells["cell_name"].isin(rows["cell_name"])]
+    share = rows.set_index("cell_name")["share_hours_beyond"]
+    out = rows.set_index("cell_name")
+    out["neighbor_share_affected"] = neighbor_share(cells, share >= config.affected_share)
+    out["other_tech_share_beyond"] = other_technology_share(cells, share)
+    out["change_24h"] = change_within_24h(visible.change_log, list(out.index), end)
+    out = out.join(pair_features(cells, visible.change_log, visible.ho_relations, end, config))
+    lte = scores.get("lte")
+    volte = pd.Series(dtype=float)
+    if lte is not None and "volte_traffic_erl" in lte.raw:
+        stop = int(lte.hours.searchsorted(end))
+        traffic = lte.raw["volte_traffic_erl"][:, stop - config.window_hours : stop]
+        volte = pd.Series(np.nansum(traffic, axis=1), index=lte.cells)
+    out["volte_share_tdd"] = volte_share_on_tdd(cells, volte)
+    info = cells.set_index("cell_name")
+    out["static__duplex_tdd"] = (info["duplex_mode"] == "TDD").astype(float)
+    out["static__facing_sea"] = info["facing_sea"]
+    for area in ("urban", "suburban", "rural", "coastal"):
+        out[f"static__area_{area}"] = (info["area_type"] == area).astype(float)
+    return out.reset_index()
+
+
 def _magnitude(s: _Scores, window: slice) -> Dict[str, np.ndarray]:
     with np.errstate(all="ignore"):
         med = np.nanmedian(s.z[:, window], axis=1)
@@ -346,11 +458,20 @@ def build_feature_table(
     }
 
     tables = []
-    for end in ends:
-        for tech, s in scores.items():
-            columns = _window_features(s, int(s.hours.searchsorted(end)), config)
-            tables.append(pd.DataFrame(
-                {"cell_name": s.cells, "tech": tech, "window_end": end, **columns}
-            ))
+    with warnings.catch_warnings():
+        # Cells with no usable hours in a window give all-NaN slices; their features are NaN.
+        warnings.filterwarnings("ignore", category=RuntimeWarning)
+        for end in ends:
+            rows = pd.concat(
+                [
+                    pd.DataFrame({
+                        "cell_name": s.cells, "tech": tech, "window_end": end,
+                        **_window_features(s, int(s.hours.searchsorted(end)), config),
+                    })
+                    for tech, s in scores.items()
+                ],
+                ignore_index=True,
+            )
+            tables.append(_context(rows, visible, scores, end, config))
     out = pd.concat(tables, ignore_index=True)
     return out.sort_values(["window_end", "cell_name"]).reset_index(drop=True)
