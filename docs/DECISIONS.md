@@ -48,6 +48,16 @@
 
 - **No log or logit on drop rates**: Tried for `erab_drop_rate` and `volte_drop_rate`. Healthy cell-hours beyond 3 sigma fell from 2.7% to 1.2% and 2.9% to 1.3%, but the remaining exceedances moved to the better side and recall on a 2x drop-rate increase (40 cells, 3 days) fell from 26% to 2% and 24% to 1%. At a matched 1% false-alarm rate recall was still lower (17% to 9%, 16% to 9%). Both stay untransformed.
 
+## Milestone 4 Decisions
+- **Development and held-out seeds**: Feature and rule development uses dataset seeds 1-5 only. Seeds 21-50 are the frozen held-out set and must not be generated, inspected or evaluated before Milestone 7. Two exposures predate this rule and should be weighed when the Milestone 7 evaluation is set up: seed 42, which is inside 21-50, was the development seed for Milestones 1-3 (notebooks 01-03, the default Compose dataset and many regression tests); and while planning Milestone 4, the change-log precision of seeds 21-30 was measured once (no KPIs or features).
+- **Flags for baseline exclusion**: A cell-day is flagged when any of the low-noise KPIs in `config/features.yaml` has at least 3 hours beyond 3 sigma against a baseline frozen at the end of warm-up. A rolling baseline cannot do this job, because it learns a slow ramp before the ramp is large enough to flag. A day's flag uses only that day and earlier ones.
+- **Flag expiry**: Once an episode (flagged days with gaps of at most 2 days) reaches 14 flagged days, its days are admitted to the rolling baseline from the next day, so a permanent re-parameterisation becomes the new normal. Scores against the frozen reference are kept as separate features (`frz_*`) and do not expire.
+- **Window runner**: One row per cell every 6 hours, describing the trailing 72 hours with 7 more days of context. Scores are computed once for all windows, which is valid because they are causal; `tests/test_feature_windows.py` scrambles everything after a window end and requires the row not to change.
+- **Primary KPI**: Shape, duration, persistence, part-of-day and load-coupling features describe one series per cell: the flag KPI with the worst 24-hour stretch in the span. Magnitude features (`z_med__*`) are per KPI.
+- **PCI feature**: `pci_confusion_ho` requires a same-PCI conflict on a relation carrying at least 9% of the cell's handover attempts over the trailing week. A conflict is not a fault by itself; a Milestone 5 rule should require it together with handover failures.
+- **Routine PCI changes are benign**: Routine reuse only takes a PCI from a cell at least 35 km away, never creates a same-PCI conflict in any neighbor list, and creates a mod-3 conflict only on relations ranked 5th or weaker. Before this, a new mod-3 conflict on a strong relation appeared in 49 of 75 routine changes, so the feature would have been penalised for something the simulator made up.
+- **Randomized scenario files**: A scenario file with a `randomize` block draws targets, start days and onset hours from the dataset seed (`src/ran_sim/mixed.py`), because the seed also generates the topology. Events do not share cells, except public holidays, which cover a whole technology.
+
 ## Deviations from SPEC.md
 
 SPEC sections 7-9 are copied unchanged from the original `AGENT_PROMPT.md`. Where the implementation differs:

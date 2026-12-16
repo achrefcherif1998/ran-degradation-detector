@@ -1,4 +1,5 @@
 """How well a feature separates two classes of event. Definitions: docs/M4_PROTOCOL.md."""
+import warnings
 from typing import Sequence, Tuple
 
 import numpy as np
@@ -78,7 +79,8 @@ def spurious_count(
 ) -> Tuple[int, int]:
     """(features outside their 95% permutation band, 95th percentile of that count under permutation)."""
     filled = x.astype(float).copy()
-    with np.errstate(all="ignore"):
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", category=RuntimeWarning)  # features with no values
         medians = np.nan_to_num(np.nanmedian(filled, axis=0))
     filled = np.where(np.isnan(filled), medians, filled)
     ranks = rankdata(filled, axis=0)

@@ -87,6 +87,35 @@ Which direction is worse for each KPI, the MAD floors, the common-mode grouping 
 - [Figure 14](docs/figures/figure_14.png): duct target cells against control cells, by hour of day
 - [Figure 15](docs/figures/figure_15.png): the duct under a rolling baseline, a rolling baseline with ground-truth exclusion, and a frozen baseline
 
+## Features
+
+`ran_detect.features.build_feature_table` produces one row per cell every 6 hours, describing the trailing 72 hours: deviation per KPI (against a rolling and a frozen baseline), step sharpness, trend, onset and duration, persistence, part of day, coupling with load, and context from neighbors, the same site, the change log and PCI relations. A row never depends on data at or after its window end.
+
+```python
+import pandas as pd
+
+from ran_detect.features import build_feature_table
+from ran_eval.feature_dataset import build_inputs
+from ran_sim.scenarios import load_scenario_file
+
+spec = load_scenario_file("config/scenarios/m4_mixed.yaml", seed=1)   # development seeds: 1-5
+inputs, ground_truth = build_inputs(spec)                              # in memory, no MongoDB
+features = build_feature_table(inputs, pd.Timestamp(spec.dataset.start))  # about 2.5 minutes
+```
+
+[`notebooks/04_feature_separation.ipynb`](notebooks/04_feature_separation.ipynb) tests the features against pass marks fixed in advance ([how they are computed](docs/M4_PROTOCOL.md)), on 250 events over seeds 1-5:
+
+| Criterion | Feature, window | Pass mark | AUC (95% CI) | Result |
+|---|---|---|---|---|
+| Interference drift vs congestion | `dev_peak_hour`, event end | 0.90 | 0.887 (0.788-0.968) | miss |
+| | `corr_prb`, event end | 0.90 | 0.578 (0.446-0.721) | miss |
+| Step-shaped vs gradual | `step_sharpness`, 72h after onset | 0.85 | 0.785 (0.719-0.845) | miss |
+| Benign vs degradation | `duration_h`, 72h after onset | 0.85 | 0.906 (0.866-0.943) | pass |
+| | `recovered`, 72h after onset | either | 0.873 (0.817-0.927) | pass |
+| Healthy cells, placebo labels | all 75 features, 12 pair-windows | at or under chance | 12 of 12 | pass |
+
+The notebook also has AUC per feature by event age (6h, 24h, 72h, event end); the full table is [`docs/m4_auc_by_feature.csv`](docs/m4_auc_by_feature.csv).
+
 ## Development
 
 ```bash
@@ -110,11 +139,11 @@ Tests default to the Compose credentials; set `MONGO_URI` to use another server.
 Milestone 0: Repository skeleton and documentation ✅
 Milestone 1: Topology and baseline generator ✅
 Milestone 2: Injectors and ground truth ✅
+Milestone 3: Baseline and deviations ✅
+Milestone 4: Feature extraction (two pre-registered pass marks missed, see above)
 
 ## Roadmap
 
-- Milestone 3: Baseline detection
-- Milestone 4: Feature extraction
 - Milestone 5: Rules and severity
 - Milestone 6: API and dashboard
 - Milestone 7: Batch evaluation
