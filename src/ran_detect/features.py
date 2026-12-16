@@ -1,0 +1,356 @@
+"""One feature row per cell and window.
+
+A window ending at T covers the hours in [T - window_hours, T), with `context_days` more
+before it for onset, step and slope features. Nothing at or after T is read: the deviation
+scores are causal, and every other input is cut at T.
+"""
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Dict, List, Mapping, Optional, Sequence
+
+import numpy as np
+import pandas as pd
+import yaml
+from pydantic import BaseModel, ConfigDict
+from scipy.stats import rankdata
+
+from .baseline import GLITCH_SENTINEL, BaselineConfig, load_config
+from .flags import CausalDeviations, FlagConfig, causal_deviations
+
+DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "features.yaml"
+
+
+class FeatureConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    window_hours: int
+    context_days: int
+    step_hours: int
+    first_day: int
+    warmup_days: int
+    flags: FlagConfig
+    aggregated_kpis: List[str]
+    aggregate_hours: List[int]
+    significant_ho_share: float
+    min_pair_attempts: int
+    affected_share: float
+
+
+def load_feature_config(path: Path | str = DEFAULT_CONFIG_PATH) -> FeatureConfig:
+    with open(path) as f:
+        return FeatureConfig.model_validate(yaml.safe_load(f))
+
+
+@dataclass(frozen=True)
+class Inputs:
+    """What the detector is allowed to see. Ground truth is deliberately not part of it.
+
+    kpis: technology ("lte", "nr") -> long frame with cell_name, ts and KPI columns.
+    cells: cell_name, tech, site, area_type, duplex_mode, facing_sea, pci, neighbors.
+    change_log: ts (naive UTC), cell_name, parameter, old_value, new_value.
+    ho_relations: cell_name, neighbor, ts, attempts, successes.
+    """
+
+    kpis: Mapping[str, pd.DataFrame]
+    cells: pd.DataFrame
+    change_log: pd.DataFrame
+    ho_relations: pd.DataFrame
+
+
+def window_ends(
+    start: pd.Timestamp, days: int = 42, config: Optional[FeatureConfig] = None
+) -> List[pd.Timestamp]:
+    config = config or load_feature_config()
+    return list(pd.date_range(
+        start + pd.Timedelta(days=config.first_day),
+        start + pd.Timedelta(days=days),
+        freq=pd.Timedelta(hours=config.step_hours),
+    ))
+
+
+@dataclass(frozen=True)
+class _Scores:
+    """Deviation scores of one technology as dense arrays, shape (cells, hours, kpis)."""
+
+    cells: List[str]
+    kpis: List[str]
+    hours: pd.DatetimeIndex
+    z: np.ndarray
+    frozen: np.ndarray
+    raw: Dict[str, np.ndarray]  # a few raw KPIs, shape (cells, hours)
+
+
+def _with_aggregates(
+    df: pd.DataFrame, config: FeatureConfig, baseline: BaselineConfig
+) -> tuple[pd.DataFrame, BaselineConfig]:
+    """Add trailing means of the drop-rate KPIs as KPIs of their own."""
+    present = [k for k in config.aggregated_kpis if k in df.columns]
+    out = df.sort_values(["cell_name", "ts"]).reset_index(drop=True)
+    clean = out[present].where(out[present] != GLITCH_SENTINEL)
+    rules = {k: r.model_dump() for k, r in baseline.kpis.items()}
+    for hours in config.aggregate_hours:
+        means = (
+            clean.assign(cell_name=out["cell_name"], ts=out["ts"])
+            .set_index("ts").groupby("cell_name")[present]
+            .rolling(f"{hours}h", min_periods=max(2, hours // 2)).mean()
+        )
+        for k in present:
+            name = f"{k}_{hours}h"
+            out[name] = means[k].to_numpy()
+            rules[name] = {**rules[k], "mad_floor": rules[k]["mad_floor"] / np.sqrt(hours)}
+    return out, baseline.with_kpis(rules)
+
+
+def _score(
+    df: pd.DataFrame, cells: pd.DataFrame, start: pd.Timestamp, config: FeatureConfig
+) -> _Scores:
+    frame, baseline = _with_aggregates(df, config, load_config())
+    result: CausalDeviations = causal_deviations(
+        frame, start, baseline, config.flags, cells=cells, warmup_days=config.warmup_days
+    )
+    index = result.rolling.z.index
+    names = list(index.levels[0])
+    hours = index.levels[1]
+    kpis = list(result.rolling.z.columns)
+    shape = (len(names), len(hours), len(kpis))
+    raw = {}
+    for k in ("prb_util_dl", "rrc_users_avg", "volte_traffic_erl"):
+        if k in frame.columns:
+            wide = frame.pivot(index="cell_name", columns="ts", values=k)
+            wide = wide.reindex(index=names, columns=hours).to_numpy(dtype=float)
+            raw[k] = np.where(wide == GLITCH_SENTINEL, np.nan, wide)
+    return _Scores(
+        cells=names, kpis=kpis, hours=hours,
+        z=result.rolling.z.to_numpy().reshape(shape),
+        frozen=result.frozen.z[kpis].to_numpy().reshape(shape),
+        raw=raw,
+    )
+
+
+def _cut(inputs: Inputs, end: pd.Timestamp) -> Inputs:
+    """The inputs as they stood at `end`."""
+    return Inputs(
+        kpis={t: df[df["ts"] < end] for t, df in inputs.kpis.items()},
+        cells=inputs.cells,
+        change_log=inputs.change_log[inputs.change_log["ts"] < end],
+        ho_relations=inputs.ho_relations[inputs.ho_relations["ts"] < end],
+    )
+
+
+# --- feature families. All take arrays with one row per cell and hours along axis 1. ---
+
+
+def _rolling_mean(x: np.ndarray, width: int) -> np.ndarray:
+    """NaN-aware mean over every run of `width` consecutive hours."""
+    finite = np.isfinite(x)
+    pad = np.zeros((len(x), 1))
+    total = np.concatenate([pad, np.cumsum(np.where(finite, x, 0.0), axis=1)], axis=1)
+    count = np.concatenate([pad, np.cumsum(finite, axis=1)], axis=1)
+    n = count[:, width:] - count[:, :-width]
+    with np.errstate(all="ignore"):
+        return np.where(n > 0, (total[:, width:] - total[:, :-width]) / n, np.nan)
+
+
+def step_sharpness(x: np.ndarray) -> np.ndarray:
+    """Largest shift between adjacent 24h means, as a share of the range of the 24h means.
+
+    Close to 1 for a step at any hour of day, about 1/n for a ramp lasting n days.
+    """
+    means = _rolling_mean(x, 24)
+    with np.errstate(all="ignore"):
+        jump = np.nanmax(np.abs(means[:, 24:] - means[:, :-24]), axis=1)
+        spread = np.nanmax(means, axis=1) - np.nanmin(means, axis=1)
+        return np.where(spread > 1e-9, jump / spread, 0.0)
+
+
+def peak_slope(x: np.ndarray) -> np.ndarray:
+    """Theil-Sen slope, per day, of each day's highest 3-hour mean."""
+    days = x.shape[1] // 24
+    blocks = x[:, -days * 24 :].reshape(len(x) * days, 24)
+    with np.errstate(all="ignore"):
+        peaks = np.nanmax(_rolling_mean(blocks, 3), axis=1).reshape(len(x), days)
+        i, j = np.triu_indices(days, k=1)
+        return np.nanmedian((peaks[:, j] - peaks[:, i]) / (j - i), axis=1)
+
+
+def longest_run(bad: np.ndarray) -> np.ndarray:
+    count = np.cumsum(bad, axis=1)
+    at_reset = np.maximum.accumulate(np.where(bad, 0, count), axis=1)
+    return (count - at_reset).max(axis=1)
+
+
+def episode(bad: np.ndarray, *, max_gap: int = 48) -> Dict[str, np.ndarray]:
+    """Onset, duration and recovery of each cell's most recent episode of bad hours.
+
+    A bad hour counts only as part of a run of at least two. Runs less than `max_gap` hours
+    apart belong to the same episode, so a fault that shows every afternoon is one episode.
+    """
+    n, hours = bad.shape
+    edge = np.zeros((n, 1), dtype=bool)
+    left = np.concatenate([edge, bad[:, :-1]], axis=1)
+    right = np.concatenate([bad[:, 1:], edge], axis=1)
+    kept = bad & (left | right)
+
+    t = np.arange(hours)
+    last_seen = np.maximum.accumulate(np.where(kept, t, -10 * hours), axis=1)
+    previous = np.concatenate([np.full((n, 1), -10 * hours), last_seen[:, :-1]], axis=1)
+    starts = kept & (t - previous > max_gap)
+    exists = kept.any(axis=1)
+    onset = np.where(starts, t, -1).max(axis=1)
+    last = np.where(kept, t, -1).max(axis=1)
+    return {
+        "duration_h": np.where(exists, last - onset + 1, 0).astype(float),
+        "hours_since_onset": np.where(exists, hours - onset, np.nan),
+        "recovered": (exists & (last < hours - 24)).astype(float),
+        "censored": (exists & (onset < 24)).astype(float),
+    }
+
+
+PARTS_OF_DAY = {"night": (0, 6), "morning": (6, 12), "afternoon": (12, 18), "evening": (18, 24)}
+
+
+def _peak_hour(x: np.ndarray, hour_of_day: np.ndarray) -> np.ndarray:
+    """Hour of day at which the median profile of x, smoothed over 3 hours, is highest."""
+    with np.errstate(all="ignore"):
+        profile = np.stack(
+            [np.nanmedian(x[:, hour_of_day == h], axis=1) for h in range(24)], axis=1
+        )
+    smooth = (np.roll(profile, 1, axis=1) + profile + np.roll(profile, -1, axis=1)) / 3
+    valid = np.isfinite(smooth).any(axis=1)
+    out = np.full(len(x), np.nan)
+    out[valid] = np.nanargmax(smooth[valid], axis=1)
+    return out
+
+
+def part_of_day(z: np.ndarray, hour_of_day: np.ndarray) -> Dict[str, np.ndarray]:
+    out: Dict[str, np.ndarray] = {}
+    with np.errstate(all="ignore"):
+        for name, (lo, hi) in PARTS_OF_DAY.items():
+            mask = (hour_of_day >= lo) & (hour_of_day < hi)
+            out[f"dev_{name}"] = np.nanmedian(z[:, mask], axis=1)
+    out["afternoon_night_contrast"] = out["dev_afternoon"] - out["dev_night"]
+    out["dev_peak_hour"] = _peak_hour(z, hour_of_day)
+    return out
+
+
+def spearman(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Row-wise rank correlation, using the hours where both series are present."""
+    both = np.isfinite(a) & np.isfinite(b)
+    ra = rankdata(np.where(both, a, np.nan), axis=1, nan_policy="omit")
+    rb = rankdata(np.where(both, b, np.nan), axis=1, nan_policy="omit")
+    with np.errstate(all="ignore"):
+        ra = ra - np.nanmean(ra, axis=1, keepdims=True)
+        rb = rb - np.nanmean(rb, axis=1, keepdims=True)
+        denom = np.sqrt(np.nansum(ra**2, axis=1) * np.nansum(rb**2, axis=1))
+        return np.where(denom > 0, np.nansum(ra * rb, axis=1) / denom, np.nan)
+
+
+def _primary(z: np.ndarray, candidates: List[int]) -> np.ndarray:
+    """Per cell, the index of the candidate KPI with the worst 24h stretch."""
+    n, hours, _ = z.shape
+    worst = np.full((n, len(candidates)), -np.inf)
+    for c, j in enumerate(candidates):
+        means = _rolling_mean(np.clip(z[:, :, j], 0, None), min(24, hours))
+        worst[:, c] = np.where(np.isfinite(means), means, -np.inf).max(axis=1)
+    return np.asarray(candidates)[worst.argmax(axis=1)]
+
+
+def _cross_kpi(s: _Scores, window: slice) -> Dict[str, np.ndarray]:
+    def column(*names: str) -> np.ndarray:
+        for name in names:
+            if name in s.kpis:
+                return s.z[:, window, s.kpis.index(name)]
+        return np.full((len(s.cells), window.stop - window.start), np.nan)
+
+    def med(x: np.ndarray) -> np.ndarray:
+        return np.asarray(np.nanmedian(x, axis=1))
+
+    def p75(x: np.ndarray) -> np.ndarray:
+        return np.asarray(np.nanpercentile(x, 75, axis=1))
+
+    with np.errstate(all="ignore"):
+        rsrp = column("rsrp_avg", "ss_rsrp_avg")
+        dl_sinr = column("sinr_dl_avg")
+        ho = np.fmax(p75(column("ho_intra_sr")), p75(column("ho_inter_sr")))
+        return {
+            "x_rsrp_stable_ul_sinr_down": p75(column("sinr_ul_pusch")) - np.abs(med(rsrp)),
+            "x_prb_up_tput_down": np.minimum(p75(column("prb_util_dl")), p75(column("user_dl_tput_mbps"))),
+            "x_rsrp_down_dl_sinr_down": np.minimum(med(rsrp), med(dl_sinr)),
+            "x_ho_down_radio_stable": ho - np.fmax(np.abs(med(rsrp)), np.abs(med(dl_sinr))),
+        }
+
+
+def _window_features(
+    s: _Scores, stop: int, config: FeatureConfig
+) -> Dict[str, np.ndarray]:
+    window = slice(stop - config.window_hours, stop)
+    span = slice(max(0, window.start - config.context_days * 24), stop)
+    rows = np.arange(len(s.cells))
+    candidates = [s.kpis.index(k) for k in config.flags.kpis if k in s.kpis]
+
+    in_window = _primary(s.z[:, window], candidates)
+    in_span = _primary(s.z[:, span], candidates)
+    z_window = s.z[rows, window, in_window]
+    z_span = s.z[rows, span, in_span]
+    frozen_span = s.frozen[rows, span, in_span]
+    bad = z_window > config.flags.threshold
+    hour_of_day = np.asarray(s.hours[window].hour)
+
+    out: Dict[str, np.ndarray] = {"primary_kpi": np.asarray(s.kpis)[in_window]}
+    out.update(_magnitude(s, window))
+    with np.errstate(all="ignore"):
+        frozen_median = np.nanmedian(s.frozen[:, window], axis=1)
+        for j in candidates:
+            out[f"frz_med__{s.kpis[j]}"] = frozen_median[:, j]
+        out["dev_median"] = np.nanmedian(z_window, axis=1)
+        out["frz_dev_median"] = np.nanmedian(s.frozen[rows, window, in_window], axis=1)
+    out["step_sharpness"] = step_sharpness(z_span)
+    out["peak_slope"] = peak_slope(z_span)
+    out["frz_peak_slope"] = peak_slope(frozen_span)
+    out.update(episode(z_span > config.flags.threshold))
+    out["share_hours_beyond"] = bad.mean(axis=1)
+    out["longest_run_h"] = longest_run(bad).astype(float)
+    out.update(part_of_day(z_window, hour_of_day))
+
+    prb = s.raw["prb_util_dl"][:, window]
+    out["load_peak_hour"] = _peak_hour(prb, hour_of_day)
+    gap = out["dev_peak_hour"] - out["load_peak_hour"]
+    out["peak_hour_minus_load"] = (gap + 12) % 24 - 12
+    out["corr_prb"] = spearman(z_window, prb)
+    out["corr_users"] = spearman(z_window, s.raw["rrc_users_avg"][:, window])
+    out.update(_cross_kpi(s, window))
+    return out
+
+
+def _magnitude(s: _Scores, window: slice) -> Dict[str, np.ndarray]:
+    with np.errstate(all="ignore"):
+        med = np.nanmedian(s.z[:, window], axis=1)
+    return {f"z_med__{k}": med[:, j] for j, k in enumerate(s.kpis)}
+
+
+def build_feature_table(
+    inputs: Inputs,
+    start: pd.Timestamp,
+    *,
+    ends: Optional[Sequence[pd.Timestamp]] = None,
+    config: Optional[FeatureConfig] = None,
+) -> pd.DataFrame:
+    """Feature rows for every cell at every window end, sorted by window end and cell."""
+    config = config or load_feature_config()
+    ends = list(ends) if ends is not None else window_ends(start, config=config)
+    # Scores are causal, so they can be computed once, on data cut at the last window end.
+    visible = _cut(inputs, max(ends))
+    scores = {
+        tech: _score(df, inputs.cells.query("tech == @tech"), start, config)
+        for tech, df in visible.kpis.items()
+    }
+
+    tables = []
+    for end in ends:
+        for tech, s in scores.items():
+            columns = _window_features(s, int(s.hours.searchsorted(end)), config)
+            tables.append(pd.DataFrame(
+                {"cell_name": s.cells, "tech": tech, "window_end": end, **columns}
+            ))
+    out = pd.concat(tables, ignore_index=True)
+    return out.sort_values(["window_end", "cell_name"]).reset_index(drop=True)
