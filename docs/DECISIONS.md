@@ -29,6 +29,10 @@
 - **Volumes**: GB per hour = average Mbps x 0.45.
 - **Cell vs user throughput**: Volume is derived from cell throughput (link rate x PRB utilization, rises with load). `user_*_tput_mbps` is link rate x free PRB share (floored at 5%, falls with load), so congestion shows as PRB up and user throughput down.
 - **Injection hooks**: `generate_kpi_series` takes `rsrp_offset_db` and `load_multiplier` (scalar or per hour). Injectors should perturb these latent inputs rather than edit output KPIs, so dependent KPIs move together. An RSRP offset reaches DL SINR at 0.5 dB per dB.
+- **Scenario schema**: docs/SPEC.md has no scenario schema, so it is defined in `src/ran_sim/scenarios.py` (approved in the Milestone 2 plan). `start_day` is 0-based; ground-truth `end` is exclusive.
+- **Interference drift**: Adds `ul_noise_offset_db` = peak_db x facing_sea x exp(-distance_to_coast / inland_decay_km) x ramp envelope x heat(day) x duct profile(hour - jitter(day)). Heat and jitter are regional (shared by all cells of a scenario). Spill cells are the other TDD cells of the same technology at each target's nearest neighbour sites. Severity is peak offset / 20 dB, capped at 1.
+- **Congestion**: Multiplies offered load in the configured hours, ramping over `ramp_days`. Severity is peak multiplier - 1, capped at 1.
+- **change_log has no scenario reference**: The detector reads this collection, so records carry no scenario id or reason.
 
 ## Assumptions
 - MongoDB available in CI as a service container, and locally through Docker Compose

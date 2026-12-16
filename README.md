@@ -15,10 +15,28 @@ To run the generator outside Docker (MongoDB from Compose on localhost:27017):
 
 ```bash
 pip install -e ".[dev]"
-python -m ran_sim generate --scenario config/scenarios/healthy.yaml --seed 42
+python -m ran_sim generate --scenario config/scenarios/healthy.yaml
 ```
 
-`MONGO_URI` or `--mongo-uri` selects the server, `--database` the database (default `ran`).
+`MONGO_URI` or `--mongo-uri` selects the server, `--database` the database (default `ran`). `--seed` overrides `dataset.seed`.
+
+## Scenarios
+
+A scenario file has a `dataset` block and a list of `scenarios`, each with `type`, `target`, `start_day` and `params`. See [`config/scenarios/m2_demo.yaml`](config/scenarios/m2_demo.yaml). Scenarios start on or after day 21 (0-based); days 0-20 are warm-up. Implemented so far: `interference_drift` and `congestion`.
+
+```bash
+python -m ran_sim generate --scenario config/scenarios/m2_demo.yaml
+# or, in Docker:
+docker compose run --rm generator python -m ran_sim generate --scenario config/scenarios/m2_demo.yaml
+```
+
+Each scenario writes one record to `ground_truth`; parameter changes (duct mitigation) go to `change_log`. Datasets are keyed by `dataset.id`: rerunning the same file is a no-op, and a different file with the same id is refused.
+
+[`notebooks/02_injector_signatures.ipynb`](notebooks/02_injector_signatures.ipynb) plots each scenario against a control cell and against the same cell without the injection:
+
+- [Figure 5](docs/figures/figure_5.png): duct, hourly profile of UL interference, UL SINR, RSRP and load
+- [Figure 6](docs/figures/figure_6.png): duct, afternoon UL interference over the 42 days
+- [Figure 7](docs/figures/figure_7.png): congestion, hourly profile of PRB, user throughput, DL SINR and UL interference
 
 ## Baseline data
 
