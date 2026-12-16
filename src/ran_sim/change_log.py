@@ -5,7 +5,12 @@ them, "this cell had a config change" would identify the injected cells on its o
 
 Routine changes are drawn from the dataset seed, cover every parameter an injector can log
 (over the same value ranges, hours and revert pattern), and have no effect on any KPI.
+
+Routine PCI changes only create conflicts that would be harmless on air: the PCI is reused
+from a cell far outside neighbour range, and any new mod-3 conflict is with a neighbour that
+carries little of the handover traffic.
 """
+import math
 import zlib
 from datetime import datetime, time, timedelta, timezone
 from typing import Any, Callable, Dict, List, Sequence, Set, Tuple
@@ -51,6 +56,13 @@ SINGLE_CELL_CHANGES: Dict[str, Tuple[int, Draw]] = {
     "a3_offset_db": (30, _a3_offset),
 }
 PCI_CHANGES = 15
+# Well beyond the longest neighbour relation in the topology (about 31 km).
+PCI_REUSE_MIN_KM = 35.0
+# Neighbour lists are ordered by handover traffic. From this rank on (0-based), a relation
+# carries about 6% of a cell's handovers or less, which counts as weak overlap.
+WEAK_NEIGHBOR_RANK = 5
+# How many of the routine PCI changes should add a weak mod-3 conflict, where one is possible.
+WEAK_MOD3_CHANGES = PCI_CHANGES // 2
 # TDD frame changes are rolled out to a group of cells on the same night.
 TDD_ROLLOUTS = 5
 TDD_ROLLOUT_CELLS = (4, 9)
@@ -70,23 +82,51 @@ def _record(
     }
 
 
+def _km(a: CellConfig, b: CellConfig) -> float:
+    east = (a.lon - b.lon) * 111 * math.cos(math.radians((a.lat + b.lat) / 2))
+    return math.hypot((a.lat - b.lat) * 111, east)
+
+
+def _new_mod3_ranks(cell: CellConfig, pci: int, cells: Sequence[CellConfig]) -> List[int]:
+    """Ranks of the neighbour relations on which giving `cell` this PCI adds a mod-3 conflict."""
+    ranks: List[int] = []
+    for other in cells:
+        if other.pci % 3 != pci % 3 or other.pci % 3 == cell.pci % 3:
+            continue
+        if other.name in cell.neighbors:
+            ranks.append(cell.neighbors.index(other.name))
+        if cell.name in other.neighbors:
+            ranks.append(other.neighbors.index(cell.name))
+    return ranks
+
+
 def _harmless_pci_donors(
     cell: CellConfig, cells: Sequence[CellConfig], taken: Set[str]
-) -> List[CellConfig]:
-    """Cells whose PCI `cell` could reuse without a collision or a confusion."""
+) -> Tuple[List[CellConfig], List[CellConfig]]:
+    """Cells whose PCI `cell` could reuse harmlessly: (no new mod-3 conflict, weak ones only)."""
     listed_with: Set[str] = set(cell.neighbors)
     for other in cells:
         if cell.name in other.neighbors:
             listed_with.add(other.name)
             listed_with.update(other.neighbors)
-    return [
-        c for c in cells
-        if c.name != cell.name
-        and c.name not in taken
-        and c.name not in listed_with
-        and cell.name not in c.neighbors
-        and c.name[:2] == cell.name[:2]
-    ]
+    clean: List[CellConfig] = []
+    weak: List[CellConfig] = []
+    for c in cells:
+        if (
+            c.name == cell.name
+            or c.name in taken
+            or c.name in listed_with
+            or cell.name in c.neighbors
+            or c.name[:2] != cell.name[:2]
+            or _km(c, cell) < PCI_REUSE_MIN_KM
+        ):
+            continue
+        ranks = _new_mod3_ranks(cell, c.pci, cells)
+        if not ranks:
+            clean.append(c)
+        elif min(ranks) >= WEAK_NEIGHBOR_RANK:
+            weak.append(c)
+    return clean, weak
 
 
 def build_change_log(
@@ -119,19 +159,23 @@ def build_change_log(
                      for k in ("old_value", "new_value")}
     taken |= {c.name for c in cells if c.pci in injected_pcis}
     changed = 0
-    for i in rng.permutation(len(cells)):
-        if changed == PCI_CHANGES:
-            break
-        cell = cells[i]
-        if cell.name in taken:
-            continue
-        donors = _harmless_pci_donors(cell, cells, taken)
-        if not donors:
-            continue
-        donor = donors[int(rng.integers(len(donors)))]
-        taken |= {cell.name, donor.name}
-        add(cell.name, "pci", cell.pci, donor.pci)
-        changed += 1
+    order_of_cells = rng.permutation(len(cells))
+    # Cells that can take a weak mod-3 conflict are rare, so they are searched for first.
+    for want_weak, target in ((True, WEAK_MOD3_CHANGES), (False, PCI_CHANGES)):
+        for i in order_of_cells:
+            if changed >= target:
+                break
+            cell = cells[i]
+            if cell.name in taken:
+                continue
+            clean, weak = _harmless_pci_donors(cell, cells, taken)
+            donors = weak if want_weak else clean or weak
+            if not donors:
+                continue
+            donor = donors[int(rng.integers(len(donors)))]
+            taken |= {cell.name, donor.name}
+            add(cell.name, "pci", cell.pci, donor.pci)
+            changed += 1
 
     parameter = "tdd_special_subframe_config"
     free_tdd = [

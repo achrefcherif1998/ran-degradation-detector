@@ -1,4 +1,5 @@
 """change_log must contain routine changes, so that it does not give away the labels."""
+import math
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -16,7 +17,8 @@ BY_NAME = {c.name: c for c in CELLS}
 INJECTED = build_injections(SPEC, CELLS).change_log
 FAULT_CELLS = {r["cell_name"] for r in INJECTED}
 FAULT_PARAMETERS = sorted({r["parameter"] for r in INJECTED})
-SEEDS = range(100)
+# Seeds 21-50 are the held-out evaluation set (docs/DECISIONS.md) and are skipped here.
+SEEDS = [s for s in range(130) if not 21 <= s <= 50]
 
 
 @lru_cache
@@ -106,6 +108,75 @@ def test_routine_pci_changes_reuse_a_pci_without_causing_confusion():
         assert donor != cell
         assert donor not in BY_NAME[cell].neighbors and cell not in BY_NAME[donor].neighbors
         assert not any(cell in s.neighbors and donor in s.neighbors for s in CELLS)
+
+
+DEV_SEEDS = range(1, 6)
+
+
+def routine_pci_moves(seed):
+    """(cells by name, [(cell, donor)]) for the routine PCI changes of one dev-seed dataset."""
+    _, cells = generate_topology(seed=seed)
+    dataset = SPEC.dataset.model_copy(update={"seed": seed})
+    owner = {c.pci: c for c in cells}
+    by_name = {c.name: c for c in cells}
+    moves = [
+        (by_name[r["cell_name"]], owner[r["new_value"]])
+        for r in build_change_log(dataset, cells, [])
+        if r["parameter"] == "pci" and r["old_value"] == by_name[r["cell_name"]].pci
+    ]
+    return by_name, moves
+
+
+def km(a, b):
+    east = (a.lon - b.lon) * 111 * math.cos(math.radians((a.lat + b.lat) / 2))
+    return math.hypot((a.lat - b.lat) * 111, east)
+
+
+def new_mod3_ranks(cell, donor, by_name):
+    """Neighbour ranks (0 = most HO traffic), in either direction, where the move creates a
+    mod-3 conflict that was not there before."""
+    ranks = []
+    for other in by_name.values():
+        for source, target in ((cell, other), (other, cell)):
+            if target.name in source.neighbors:
+                was = cell.pci % 3 == other.pci % 3
+                now = donor.pci % 3 == other.pci % 3
+                if now and not was:
+                    ranks.append(source.neighbors.index(target.name))
+    return ranks
+
+
+@pytest.mark.parametrize("seed", DEV_SEEDS)
+def test_routine_pci_reuse_is_between_far_apart_cells(seed):
+    _, moves = routine_pci_moves(seed)
+    assert len(moves) >= 10
+    assert min(km(cell, donor) for cell, donor in moves) >= 35
+
+
+@pytest.mark.parametrize("seed", DEV_SEEDS)
+def test_routine_pci_changes_never_create_a_co_visible_collision(seed):
+    by_name, moves = routine_pci_moves(seed)
+    pci = {n: c.pci for n, c in by_name.items()}
+    for cell, donor in moves:
+        pci[cell.name] = donor.pci
+    for source in by_name.values():
+        visible = [pci[n] for n in [source.name, *source.neighbors]]
+        assert len(visible) == len(set(visible)), source.name
+
+
+@pytest.mark.parametrize("seed", DEV_SEEDS)
+def test_routine_pci_changes_create_mod3_conflicts_only_on_weak_relations(seed):
+    by_name, moves = routine_pci_moves(seed)
+    ranks = [r for cell, donor in moves for r in new_mod3_ranks(cell, donor, by_name)]
+    assert all(r >= 5 for r in ranks), sorted(ranks)
+
+
+def test_some_routine_pci_changes_do_create_a_weak_mod3_conflict():
+    created = 0
+    for seed in DEV_SEEDS:
+        by_name, moves = routine_pci_moves(seed)
+        created += sum(bool(new_mod3_ranks(c, d, by_name)) for c, d in moves)
+    assert created >= 5
 
 
 def test_tdd_parameters_change_only_on_tdd_cells():
