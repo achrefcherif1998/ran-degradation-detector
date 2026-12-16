@@ -68,6 +68,11 @@ def calendar_factors(
     return np.repeat(daily, 24)[:hours]
 
 
+def _sinr_response(sinr_db: np.ndarray, *, floor: float, span: float, midpoint: float) -> np.ndarray:
+    """Failure ratio that rises smoothly from `floor` towards `floor + span` as SINR falls."""
+    return floor + span / (1 + np.exp((sinr_db - midpoint) / 4))
+
+
 def generate_kpi_series(
     cell: CellConfig,
     seed: int,
@@ -103,7 +108,7 @@ def generate_kpi_series(
     - rsrp_offset_db: added to path loss (negative = coverage loss). Propagates to
       DL and UL SINR, CQI, UL MCS, throughput and the reliability KPIs.
     - ul_noise_offset_db: added to the UL noise floor (positive = more interference).
-      Propagates to UL SINR, UL MCS, UL user throughput and UL volume. Nothing else.
+      Propagates to UL SINR, UL MCS, UL user throughput, UL volume and, on NR, UL BLER.
     - load_multiplier: scales offered load. Propagates to users, PRB utilization,
       volume and per-user throughput.
     - tx_power_offset_db: change in DL transmit power. Propagates to RSRP, DL SINR and
@@ -271,9 +276,13 @@ def generate_kpi_series(
     srvcc_ratio = np.clip(rng.beta(5, 1, hours) * 0.1, 0.0, 0.1)
 
     # NR-specific metrics
-    ul_bler = np.clip(rng.beta(2, 200, hours) * 0.02 + stress * 0.01, 0.0, 0.1)
+    # UL BLER follows UL SINR and SCG drops follow DL SINR, both along a logistic curve with
+    # no threshold. The square root damps the multiplicative hour-to-hour noise.
+    bler_noise = np.sqrt(rng.beta(2, 200, hours) / (2 / 202))
+    ul_bler = np.clip(_sinr_response(sinr_ul, floor=0.001, span=0.02, midpoint=3) * bler_noise, 0.0, 0.1)
     sgnb_addition_sr = np.clip(0.99 + rng.normal(0, 0.003, hours) - stress * 0.004, 0.9, 1.0)
-    scg_drop_rate = np.clip(rng.beta(2, 100, hours) * 0.01 + stress * 0.005, 0.0, 0.05)
+    scg_noise = np.sqrt(rng.beta(2, 100, hours) / (2 / 102))
+    scg_drop_rate = np.clip(_sinr_response(sinr_dl, floor=0.0005, span=0.01, midpoint=5) * scg_noise, 0.0, 0.05)
     ue_tx_power_avg_dbm = np.clip(rng.normal(20, 3, hours), 10, 30)
     ss_rsrp_avg = rsrp + rng.normal(-2, 1, hours)
 

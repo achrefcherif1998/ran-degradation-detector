@@ -113,9 +113,9 @@ tech,area_type,kpi,mean,p5,p95
 5G,coastal,ho_intra_sr,0.9871,0.9778,0.9965
 5G,coastal,ho_inter_sr,0.9822,0.9727,0.9916
 5G,coastal,ho_attempts,49.3773,4.0,95.0
-5G,coastal,ul_bler,0.0058,0.0001,0.0105
+5G,coastal,ul_bler,0.0027,0.0006,0.0091
 5G,coastal,sgnb_addition_sr,0.9877,0.9816,0.9938
-5G,coastal,scg_drop_rate,0.003,0.0001,0.0055
+5G,coastal,scg_drop_rate,0.0027,0.0007,0.0072
 5G,coastal,ue_tx_power_avg_dbm,19.9564,15.0785,24.8434
 5G,rural,ss_rsrp_avg,-99.2389,-107.4363,-91.4421
 5G,rural,sinr_dl_avg,14.8854,7.364,19.9018
@@ -135,9 +135,9 @@ tech,area_type,kpi,mean,p5,p95
 5G,rural,ho_intra_sr,0.9861,0.9763,0.9958
 5G,rural,ho_inter_sr,0.981,0.9713,0.9907
 5G,rural,ho_attempts,49.239,4.0,94.0
-5G,rural,ul_bler,0.008,0.0001,0.0202
+5G,rural,ul_bler,0.0054,0.0009,0.0146
 5G,rural,sgnb_addition_sr,0.9868,0.9804,0.9932
-5G,rural,scg_drop_rate,0.0041,0.0001,0.0102
+5G,rural,scg_drop_rate,0.0015,0.0004,0.0039
 5G,rural,ue_tx_power_avg_dbm,19.9911,15.0774,24.9358
 5G,suburban,ss_rsrp_avg,-91.3661,-100.3224,-83.6504
 5G,suburban,sinr_dl_avg,14.1322,6.4033,20.5
@@ -157,9 +157,9 @@ tech,area_type,kpi,mean,p5,p95
 5G,suburban,ho_intra_sr,0.9884,0.9792,0.9974
 5G,suburban,ho_inter_sr,0.9835,0.9743,0.9924
 5G,suburban,ho_attempts,49.4507,4.0,94.0
-5G,suburban,ul_bler,0.0033,0.0,0.0103
+5G,suburban,ul_bler,0.0029,0.0007,0.0089
 5G,suburban,sgnb_addition_sr,0.9888,0.9827,0.9945
-5G,suburban,scg_drop_rate,0.0017,0.0,0.0053
+5G,suburban,scg_drop_rate,0.0017,0.0004,0.0047
 5G,suburban,ue_tx_power_avg_dbm,20.0074,15.0806,24.9435
 5G,urban,ss_rsrp_avg,-86.5613,-95.6283,-78.6571
 5G,urban,sinr_dl_avg,8.8339,2.8945,14.3902
@@ -179,7 +179,7 @@ tech,area_type,kpi,mean,p5,p95
 5G,urban,ho_intra_sr,0.9868,0.9778,0.9962
 5G,urban,ho_inter_sr,0.9819,0.9728,0.9911
 5G,urban,ho_attempts,49.5451,4.0,94.0
-5G,urban,ul_bler,0.0065,0.0001,0.0104
+5G,urban,ul_bler,0.0026,0.0006,0.0077
 5G,urban,sgnb_addition_sr,0.9875,0.9817,0.9934
-5G,urban,scg_drop_rate,0.0033,0.0001,0.0054
+5G,urban,scg_drop_rate,0.0033,0.0009,0.0075
 5G,urban,ue_tx_power_avg_dbm,20.0045,15.0942,24.9097

@@ -44,6 +44,8 @@
 - **Deviation sign**: Positive is worse, per `config/baseline.yaml`. Volumes, user counts, `ho_attempts` and VoLTE traffic are `neutral`: raw sign kept, no worse direction.
 - **Common mode**: Per-hour median z of the cell's technology and area type, excluding flagged cell-hours. Flags are an input; deciding what to flag belongs to the detector.
 
+- **UL BLER and SCG drop rate**: Both are logistic in SINR (UL SINR for BLER, DL SINR for SCG drops) with damped multiplicative noise. They used to add a fixed amount when DL SINR < 10 dB, RSRP < -95 dBm or PRB > 70%, a 25-30x jump between adjacent 1 dB bins that put 15% of healthy cell-hours beyond 3 sigma. No other column changed. UL BLER now responds to UL interference on NR.
+
 ## Deviations from SPEC.md
 
 SPEC sections 7-9 are copied unchanged from the original `AGENT_PROMPT.md`. Where the implementation differs:
