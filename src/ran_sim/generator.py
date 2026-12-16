@@ -76,6 +76,8 @@ def generate_kpi_series(
     ul_noise_offset_db: float | np.ndarray = 0.0,
     rsrp_offset_db: float | np.ndarray = 0.0,
     load_multiplier: float | np.ndarray = 1.0,
+    tx_power_offset_db: float | np.ndarray = 0.0,
+    bandwidth_factor: float | np.ndarray = 1.0,
 ) -> pd.DataFrame:
     """Generate hourly KPIs from latent variables for one cell.
 
@@ -100,6 +102,9 @@ def generate_kpi_series(
       Propagates to UL SINR, UL MCS, UL user throughput and UL volume. Nothing else.
     - load_multiplier: scales offered load. Propagates to users, PRB utilization,
       volume and per-user throughput.
+    - tx_power_offset_db: change in DL transmit power. Propagates to RSRP, DL SINR and
+      what depends on them. Unlike rsrp_offset_db it does not touch the uplink.
+    - bandwidth_factor: scales PRB capacity and peak link rates.
     """
     params = create_latent_parameters(cell, seed)
     rng = np.random.default_rng(seed)
@@ -139,13 +144,9 @@ def generate_kpi_series(
     innovations[0] = rng.normal(0, 1)
     path_loss_drift = drift_std * lfilter([1.0], [1.0, -phi], innovations)
     path_loss = path_loss_drift + rsrp_offset_db
-    rsrp = np.clip(
-        params["rsrp_mu"]
-        + rng.normal(0, params["rsrp_sigma"], hours)
-        + path_loss,
-        -120,
-        -50,
-    )
+    # The uplink sees path loss only; the reported (DL) RSRP also sees transmit power.
+    rsrp_path = params["rsrp_mu"] + rng.normal(0, params["rsrp_sigma"], hours) + path_loss
+    rsrp = np.clip(rsrp_path + tx_power_offset_db, -120, -50)
 
     # DL interference as latent variable. Not wired into any KPI yet; the draw is kept
     # so the random stream stays stable.
@@ -166,7 +167,7 @@ def generate_kpi_series(
     # interference is added only by the Milestone 2 injector, on TDD cells.
     # PRB capacity: B40 (40 MHz) = 150 PRBs, B20/B3/B1/n28 (20 MHz) = 75 PRBs
     prb_capacity_dl = 150 if cell.band in ("B40", "B38", "n78") else 75
-    prb_util_dl = np.clip(user_counts / prb_capacity_dl * 100, 0, 100)
+    prb_util_dl = np.clip(user_counts / (prb_capacity_dl * bandwidth_factor) * 100, 0, 100)
 
     # DL SINR loss from inter-cell interference, linear in PRB utilization. The slope is
     # set from the cell's healthy load profile (never from load_multiplier), so that the
@@ -177,11 +178,11 @@ def generate_kpi_series(
     r = DL_SINR_LOAD_CORRELATION
     db_per_prb = -r / np.sqrt(1 - r**2) * other_sinr_std / max(float(healthy_prb.std()), 1.0)
 
-    sinr_ul = np.clip(rsrp - noise_floor, -20, 30)
+    sinr_ul = np.clip(np.clip(rsrp_path, -120, -50) - noise_floor, -20, 30)
     sinr_dl = np.clip(
         params["sinr_mu"]
         + rng.normal(0, sinr_noise_std, hours)
-        + path_loss * 0.5
+        + (path_loss + tx_power_offset_db) * 0.5
         - db_per_prb * (prb_util_dl - healthy_prb.mean()),
         -20,
         30,
@@ -204,7 +205,7 @@ def generate_kpi_series(
     # share is a processor-sharing approximation, floored so a full cell still serves users.
     bandwidth_mhz = 40.0 if cell.band in ("B40", "B38", "n78") else 20.0
     peak_se_bps_hz = 4.0
-    cell_peak_mbps = bandwidth_mhz * peak_se_bps_hz
+    cell_peak_mbps = bandwidth_mhz * bandwidth_factor * peak_se_bps_hz
     dl_link_mbps = cell_peak_mbps * np.clip((sinr_dl + 5.0) / 25.0, 0.05, 1.0)
     ul_link_mbps = cell_peak_mbps * UL_PEAK_FACTOR * np.clip((sinr_ul + 5.0) / 25.0, 0.05, 1.0)
     dl_cell_mbps = dl_link_mbps * prb_util_dl / 100

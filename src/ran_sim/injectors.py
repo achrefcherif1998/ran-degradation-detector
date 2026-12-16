@@ -18,6 +18,7 @@ from .scenarios import (
     InterferenceDrift,
     Scenario,
     ScenarioFile,
+    StepChange,
 )
 
 # A UL noise rise of this many dB counts as severity 1.
@@ -100,11 +101,51 @@ def duct_shape(hour: np.ndarray) -> np.ndarray:
     return out
 
 
+# Hooks that scale a latent input combine by multiplication; offsets combine by addition.
+_MULTIPLICATIVE_HOOKS = {"load_multiplier", "bandwidth_factor"}
+
+
+def _window(dataset: DatasetSpec, scenario: Scenario) -> slice:
+    first = scenario.start_day * 24 + getattr(scenario.params, "start_hour", 0)
+    return slice(first, first + scenario.params.duration_days * 24)
+
+
+def _step(dataset: DatasetSpec, scenario: Scenario, value: float, neutral: float) -> np.ndarray:
+    values = np.full(dataset.days * 24, float(neutral))
+    values[_window(dataset, scenario)] = value
+    return values
+
+
+def _log_change(
+    inj: Injections,
+    dataset: DatasetSpec,
+    scenario: Scenario,
+    cell: str,
+    parameter: str,
+    old: float,
+    new: float,
+) -> None:
+    """Log a change at the start of the window, and its revert if that is inside the dataset."""
+    window = _window(dataset, scenario)
+    changes = [(window.start, old, new), (window.stop, new, old)]
+    for hour, before, after in changes:
+        if hour < dataset.days * 24:
+            inj.change_log.append({
+                "dataset_id": dataset.id,
+                "ts": _midnight(dataset, 0) + timedelta(hours=hour),
+                "tech": _tech(cell),
+                "cell_name": cell,
+                "parameter": parameter,
+                "old_value": before,
+                "new_value": after,
+            })
+
+
 def _add_hook(inj: Injections, cell: str, name: str, values: np.ndarray) -> None:
     hooks = inj.hooks.setdefault(cell, {})
     if name not in hooks:
         hooks[name] = values.copy()
-    elif name == "load_multiplier":
+    elif name in _MULTIPLICATIVE_HOOKS:
         hooks[name] = hooks[name] * values
     else:
         hooks[name] = hooks[name] + values
@@ -117,6 +158,7 @@ def _record(
     spill_cells: Dict[str, float],
 ) -> Dict[str, Any]:
     names = sorted(cell_severity)
+    window = _window(dataset, scenario)
     return {
         "dataset_id": dataset.id,
         "scenario_id": scenario.id,
@@ -124,8 +166,8 @@ def _record(
         "label": "degradation",
         "tech": _tech(names[0]),
         "cell_names": names,
-        "start": _midnight(dataset, scenario.start_day),
-        "end": _midnight(dataset, scenario.start_day + scenario.params.duration_days),
+        "start": _midnight(dataset, 0) + timedelta(hours=window.start),
+        "end": _midnight(dataset, 0) + timedelta(hours=window.stop),
         "severity": max(cell_severity.values()),
         "cell_severity": {n: cell_severity[n] for n in names},
         "spill_cells": {n: spill_cells[n] for n in sorted(spill_cells)},
@@ -224,11 +266,32 @@ def _inject_congestion(
     inj.ground_truth.append(_record(dataset, scenario, {c.name: severity for c in targets}, {}))
 
 
+def _inject_step_change(
+    inj: Injections, dataset: DatasetSpec, scenario: StepChange, cells: Sequence[CellConfig]
+) -> None:
+    p = scenario.params
+    targets = _resolve_targets(scenario, cells, _rng(dataset, scenario))
+    # 15 dB of power loss, or losing all bandwidth, counts as severity 1.
+    severity = round(min(1.0, max(-p.tx_power_offset_db / 15, 1 - p.bandwidth_factor)), 4)
+    for c in targets:
+        for hook, value, neutral in (
+            ("tx_power_offset_db", p.tx_power_offset_db, 0.0),
+            ("bandwidth_factor", p.bandwidth_factor, 1.0),
+        ):
+            if value != neutral:
+                _add_hook(inj, c.name, hook, _step(dataset, scenario, value, neutral))
+                if p.logged:
+                    _log_change(inj, dataset, scenario, c.name, hook, neutral, value)
+    inj.ground_truth.append(_record(dataset, scenario, {c.name: severity for c in targets}, {}))
+
+
 def build_injections(spec: ScenarioFile, cells: Sequence[CellConfig]) -> Injections:
     inj = Injections()
     for scenario in spec.scenarios:
         if isinstance(scenario, InterferenceDrift):
             _inject_interference_drift(inj, spec.dataset, scenario, cells)
+        elif isinstance(scenario, StepChange):
+            _inject_step_change(inj, spec.dataset, scenario, cells)
         else:
             _inject_congestion(inj, spec.dataset, scenario, cells)
     return inj

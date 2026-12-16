@@ -66,6 +66,24 @@ class CongestionParams(_Strict):
         return self
 
 
+class _AbruptParams(_Strict):
+    duration_days: int = Field(gt=0)
+    # Hour of day of the change; the default is a typical maintenance window.
+    start_hour: int = Field(default=3, ge=0, le=23)
+    logged: bool = True
+
+
+class StepParams(_AbruptParams):
+    tx_power_offset_db: float = Field(default=0.0, le=0)
+    bandwidth_factor: float = Field(default=1.0, gt=0, le=1)
+
+    @model_validator(mode="after")
+    def _changes_something(self) -> "StepParams":
+        if self.tx_power_offset_db == 0 and self.bandwidth_factor == 1:
+            raise ValueError("step_change must set tx_power_offset_db or bandwidth_factor")
+        return self
+
+
 class _Scenario(_Strict):
     id: str = Field(min_length=1)
     target: Target
@@ -91,7 +109,14 @@ class Congestion(_Scenario):
     params: CongestionParams
 
 
-Scenario = Annotated[Union[InterferenceDrift, Congestion], Field(discriminator="type")]
+class StepChange(_Scenario):
+    type: Literal["step_change"]
+    params: StepParams
+
+
+Scenario = Annotated[
+    Union[InterferenceDrift, Congestion, StepChange], Field(discriminator="type")
+]
 
 
 class ScenarioFile(_Strict):
@@ -109,9 +134,9 @@ class ScenarioFile(_Strict):
                     f"{s.id}: start_day {s.start_day} is inside the warm-up "
                     f"(first allowed day is {self.dataset.warmup_days})"
                 )
-            end = s.start_day + s.params.duration_days
-            if end > self.dataset.days:
-                raise ValueError(f"{s.id}: ends on day {end}, past the end of the dataset")
+            end = (s.start_day + s.params.duration_days) * 24 + getattr(s.params, "start_hour", 0)
+            if end > self.dataset.days * 24:
+                raise ValueError(f"{s.id}: ends at hour {end}, past the end of the dataset")
         return self
 
 
