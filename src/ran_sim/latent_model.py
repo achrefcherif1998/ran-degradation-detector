@@ -40,6 +40,7 @@ class CellLatent(BaseModel):
 
     prb_capacity_dl: float = 75  # PRBs used at 100% load
     prb_capacity_ul: float = 75
+    coastal_interference_factor: float = 3.0  # dB
 
     def generate_kpi_series(self, seed: int, hours: int = 1008) -> pd.DataFrame:
         """Generate hourly KPIs from latent variables"""
@@ -117,15 +118,10 @@ class CellLatent(BaseModel):
 
         return df
 
-# Load area parameters from config
-try:
-    from config import topology as topology_config
-    AREA_PARAMS = topology_config["area_params"]
-except Exception:
-    # Fallback for testing
-    AREA_PARAMS = {
-        "urban": PhysicalParams(rsrp_base=45, rsrp_std=8, sinr_base=15, sinr_std=5, noise_floor_base=-95, noise_floor_std=5, load_factor=0.8, diurnal_shape={0:0.8,6:1.2,12:0.8,18:1.0,24:0.8}),
-        "suburban": PhysicalParams(rsrp_base=50, rsrp_std=6, sinr_base=18, sinr_std=4, noise_floor_base=-100, noise_floor_std=4, load_factor=0.6, diurnal_shape={0:0.7,6:1.3,12:0.7,18:1.1,24:0.7}),
-        "rural": PhysicalParams(rsrp_base=55, rsrp_std=5, sinr_base=20, sinr_std=3, noise_floor_base=-105, noise_floor_std=3, load_factor=0.4, diurnal_shape={0:0.6,6:1.4,12:0.6,18:1.2,24:0.6}),
-        "coastal": PhysicalParams(rsrp_base=48, rsrp_std=7, sinr_base=14, sinr_std=5, noise_floor_base=-92, noise_floor_std=6, load_factor=0.7, diurnal_shape={0:0.9,6:1.1,12:0.9,18:1.0,24:0.9}),
-    }
+# Default area parameters. The generator reads config/topology.yaml instead.
+AREA_PARAMS = {
+    "urban": PhysicalParams(rsrp_base=45, rsrp_std=8, sinr_base=15, sinr_std=5, noise_floor_base=-95, noise_floor_std=5, load_factor=0.8, diurnal_shape={0:0.8,6:1.2,12:0.8,18:1.0,24:0.8}),
+    "suburban": PhysicalParams(rsrp_base=50, rsrp_std=6, sinr_base=18, sinr_std=4, noise_floor_base=-100, noise_floor_std=4, load_factor=0.6, diurnal_shape={0:0.7,6:1.3,12:0.7,18:1.1,24:0.7}),
+    "rural": PhysicalParams(rsrp_base=55, rsrp_std=5, sinr_base=20, sinr_std=3, noise_floor_base=-105, noise_floor_std=3, load_factor=0.4, diurnal_shape={0:0.6,6:1.4,12:0.6,18:1.2,24:0.6}),
+    "coastal": PhysicalParams(rsrp_base=48, rsrp_std=7, sinr_base=14, sinr_std=5, noise_floor_base=-92, noise_floor_std=6, load_factor=0.7, diurnal_shape={0:0.9,6:1.1,12:0.9,18:1.0,24:0.9}),
+}

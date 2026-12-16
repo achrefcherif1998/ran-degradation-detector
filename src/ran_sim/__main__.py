@@ -45,7 +45,7 @@ def main() -> None:
         dataset_id=f"dataset_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
     )
 
-    client = MongoClient(args.mongo_uri)
+    client: MongoClient = MongoClient(args.mongo_uri)
     result = generate_dataset(gen_cfg, client, args.database)
     print(f"Dataset generated: {result['dataset_id']} with {result['lte_docs']} LTE docs, {result['nr_docs']} NR docs")
 

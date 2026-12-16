@@ -89,7 +89,7 @@ def generate_topology(seed: int = 42) -> Tuple[Dict[str, SiteConfig], List[CellC
         site_name = f"site_{site_num}"
         site_lat = 37.35 + (site_num - 1) * 0.005
         site_lon = 11.05 + (site_num - 1) * 0.005
-        for sector in range(3):
+        for _sector in range(3):
             fdd_idx += 1
             azimuth = rng.uniform(0, 360)
             cell = CellConfig(

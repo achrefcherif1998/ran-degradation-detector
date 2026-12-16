@@ -1,4 +1,3 @@
-import os
 
 import numpy as np
 import pandas as pd
@@ -7,8 +6,8 @@ from scipy import stats
 
 from ran_sim import GeneratorConfig, ScenarioConfig
 from ran_sim.generator import (
-    MISSING_SAMPLE_RATE,
     GLITCH_RATE,
+    MISSING_SAMPLE_RATE,
     generate_all_dataframes,
     generate_kpi_series,
 )
@@ -71,7 +70,7 @@ def test_reproducibility_topology():
     sites2, cells2 = generate_topology(seed=42)
 
     assert len(cells1) == len(cells2)
-    for c1, c2 in zip(cells1, cells2):
+    for c1, c2 in zip(cells1, cells2, strict=True):
         assert c1.name == c2.name
         assert c1.pci == c2.pci
         assert c1.lat == c2.lat

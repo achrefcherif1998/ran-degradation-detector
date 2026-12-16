@@ -85,8 +85,9 @@ def generate_kpi_series(cell: CellConfig, seed: int, hours: int = 1008) -> pd.Da
         -50,
     )
 
-    # DL interference as latent variable
-    dl_interference = np.clip(
+    # DL interference as latent variable. Not wired into any KPI yet; the draw is kept
+    # so the random stream stays stable.
+    dl_interference = np.clip(  # noqa: F841
         params["noise_floor_mu"] - rng.normal(5, 3, hours),
         -120,
         -70,
@@ -272,7 +273,6 @@ def generate_all_dataframes(config: GeneratorConfig) -> Tuple[pd.DataFrame, pd.D
 
     Returns (kpis_lte_df, kpis_nr_df).
     """
-    rng = np.random.default_rng(config.seed)
     sites, all_cells = generate_topology(seed=config.seed)
     validate_topology(sites, all_cells)
 
