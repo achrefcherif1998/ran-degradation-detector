@@ -7,6 +7,7 @@ import uuid
 import pytest
 from pymongo import MongoClient
 
+from ran_sim.change_log import build_change_log
 from ran_sim.injectors import build_injections
 from ran_sim.scenarios import load_scenario_file
 from ran_sim.topology import generate_topology
@@ -49,7 +50,9 @@ def test_generator_smoke(mongo_client):
         assert dataset_id == "healthy_seed42"
         assert dataset["scenario_config"]["scenarios"] == []
         assert db.ground_truth.count_documents({}) == 0
-        assert db.change_log.count_documents({}) == 0
+        spec = load_scenario_file("config/scenarios/healthy.yaml")
+        routine = build_change_log(spec.dataset, generate_topology(seed=42)[1], [])
+        assert db.change_log.count_documents({}) == len(routine) > 0
         assert (dataset["date_range"]["end"] - dataset["date_range"]["start"]).days == 41
 
         kinds = {c["name"]: c["type"] for c in db.list_collections()}
@@ -91,7 +94,9 @@ def _records(db):
     projection = {"_id": False}
     return (
         list(db.ground_truth.find({}, projection).sort("scenario_id")),
-        list(db.change_log.find({}, projection).sort("cell_name")),
+        list(db.change_log.find({}, projection).sort(
+            [("ts", 1), ("cell_name", 1), ("parameter", 1)]
+        )),
     )
 
 
@@ -104,9 +109,14 @@ def test_scenario_run_writes_records_and_is_reproducible(mongo_client, tmp_path)
         db = mongo_client[first]
 
         spec = load_scenario_file(scenario)
-        expected = build_injections(spec, generate_topology(seed=spec.dataset.seed)[1])
+        cells = generate_topology(seed=spec.dataset.seed)[1]
+        expected = build_injections(spec, cells)
         ground_truth, change_log = _records(db)
-        assert len(ground_truth) == 2 and len(change_log) == 6
+        assert len(ground_truth) == 2
+        assert change_log == [
+            {**r, "ts": r["ts"].replace(tzinfo=None)}
+            for r in build_change_log(spec.dataset, cells, expected.change_log)
+        ]
         by_id = {r["scenario_id"]: r for r in ground_truth}
         for want in expected.ground_truth:
             got = by_id[want["scenario_id"]]

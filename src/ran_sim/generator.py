@@ -7,6 +7,7 @@ import pandas as pd
 from pymongo import MongoClient
 from scipy.signal import lfilter
 
+from .change_log import build_change_log
 from .handover import handover_class, pair_weights
 from .injectors import Injections, build_injections
 from .models import CellConfig, GeneratorConfig, TopologyConfig
@@ -547,8 +548,8 @@ def generate_dataset(
     # Copies, because insert_many adds an _id to the dicts it is given.
     if injections.ground_truth:
         db.ground_truth.insert_many([dict(r) for r in injections.ground_truth])
-    if injections.change_log:
-        db.change_log.insert_many([dict(r) for r in injections.change_log])
+    change_log = build_change_log(spec.dataset, all_cells, injections.change_log)
+    db.change_log.insert_many([dict(r) for r in change_log])
 
     # Written last: a dataset record means everything above is present.
     timestamps = pd.concat([kpis_lte_df["ts"], kpis_nr_df["ts"]])
@@ -569,6 +570,6 @@ def generate_dataset(
         "lte_docs": doc_counts["lte"],
         "nr_docs": doc_counts["nr"],
         "ground_truth": len(injections.ground_truth),
-        "change_log": len(injections.change_log),
+        "change_log": len(change_log),
         "status": "generated",
     }

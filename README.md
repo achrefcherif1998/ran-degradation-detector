@@ -42,7 +42,7 @@ python -m ran_sim generate --scenario config/scenarios/m2_all.yaml
 docker compose run --rm generator python -m ran_sim generate --scenario config/scenarios/m2_all.yaml
 ```
 
-Each scenario writes one record to `ground_truth`; parameter changes (tilt, PCI, power, duct mitigation) go to `change_log`. Every dataset also has hourly per-neighbor handover attempts and successes in `ho_relations_lte`. Datasets are keyed by `dataset.id`: rerunning the same file is a no-op, and a different file with the same id is refused.
+Each scenario writes one record to `ground_truth`; parameter changes (tilt, PCI, power, duct mitigation) go to `change_log`, mixed with about 200 routine changes on other cells that have no effect on any KPI (healthy datasets get these too). Every dataset also has hourly per-neighbor handover attempts and successes in `ho_relations_lte`. Datasets are keyed by `dataset.id`: rerunning the same file is a no-op, and a different file with the same id is refused.
 
 [`notebooks/02_injector_signatures.ipynb`](notebooks/02_injector_signatures.ipynb) plots each scenario against a control cell and against the same cell without the injection:
 

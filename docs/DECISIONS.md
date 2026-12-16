@@ -38,6 +38,7 @@
 - **Handover relation counters**: `ho_attempts` is split over a cell's neighbors with weights 1/rank; a relation succeeds at the cell's healthy intra- or inter-frequency success rate minus its injected failure probability. Cell-level `ho_intra_sr`/`ho_inter_sr` drop by the weighted failure probability of their relations.
 - **Benign events**: Load multipliers only, labelled `benign_event`. Severity is the size of the load change, so it says how anomalous the event is, not how harmful.
 - **change_log has no scenario reference**: The detector reads this collection, so records carry no scenario id or reason.
+- **Routine changes**: Every dataset's `change_log` also contains planned changes drawn from the dataset seed (`src/ran_sim/change_log.py`), covering each parameter an injector can log over the same value ranges, hours and revert pattern, including harmless PCI reuse. They have no KPI effect. Without them, having a change-log entry identified the injected cells with 100% precision; `tests/test_change_log.py` bounds this. Rows are stored sorted by time, so order does not separate the two.
 
 ## Assumptions
 - MongoDB available in CI as a service container, and locally through Docker Compose
