@@ -7,6 +7,10 @@ import uuid
 import pytest
 from pymongo import MongoClient
 
+from ran_sim.injectors import build_injections
+from ran_sim.scenarios import load_scenario_file
+from ran_sim.topology import generate_topology
+
 MONGO_URI = os.getenv("MONGO_URI", "mongodb://root:example@localhost:27017/ran?authSource=admin")
 
 
@@ -42,7 +46,10 @@ def test_generator_smoke(mongo_client):
         assert dataset is not None
         dataset_id = dataset["dataset_id"]
         assert dataset["counts"] == {"sites": 40, "lte_cells": 200, "nr_cells": 80}
-        assert dataset["scenario_config"]["name"] == "healthy"
+        assert dataset_id == "healthy_seed42"
+        assert dataset["scenario_config"]["scenarios"] == []
+        assert db.ground_truth.count_documents({}) == 0
+        assert db.change_log.count_documents({}) == 0
         assert (dataset["date_range"]["end"] - dataset["date_range"]["start"]).days == 41
 
         kinds = {c["name"]: c["type"] for c in db.list_collections()}
@@ -62,3 +69,70 @@ def test_generator_smoke(mongo_client):
         assert db.kpis_lte.count_documents({"ss_rsrp_avg": {"$exists": True}}, limit=1) == 0
     finally:
         mongo_client.drop_database(database)
+
+
+def _generate(scenario, database):
+    return subprocess.run(
+        [sys.executable, "-m", "ran_sim", "generate",
+         "--scenario", str(scenario), "--database", database],
+        capture_output=True, text=True, timeout=300,
+        env={**os.environ, "MONGO_URI": MONGO_URI},
+    )
+
+
+def _records(db):
+    projection = {"_id": False}
+    return (
+        list(db.ground_truth.find({}, projection).sort("scenario_id")),
+        list(db.change_log.find({}, projection).sort("cell_name")),
+    )
+
+
+def test_scenario_run_writes_records_and_is_reproducible(mongo_client, tmp_path):
+    scenario = "config/scenarios/m2_demo.yaml"
+    first, second = (f"ran_test_{uuid.uuid4().hex[:8]}" for _ in range(2))
+    try:
+        result = _generate(scenario, first)
+        assert result.returncode == 0, result.stderr
+        db = mongo_client[first]
+
+        spec = load_scenario_file(scenario)
+        expected = build_injections(spec, generate_topology(seed=spec.dataset.seed)[1])
+        ground_truth, change_log = _records(db)
+        assert len(ground_truth) == 2 and len(change_log) == 6
+        by_id = {r["scenario_id"]: r for r in ground_truth}
+        for want in expected.ground_truth:
+            got = by_id[want["scenario_id"]]
+            naive = {k: want[k].replace(tzinfo=None) for k in ("start", "end")}
+            assert got == {**want, **naive}
+
+        # Same file, same database: nothing is written twice.
+        again = _generate(scenario, first)
+        assert again.returncode == 0, again.stderr
+        assert "already exists" in again.stdout
+        assert db.kpis_lte.count_documents({}) == 201_600
+        assert _records(db) == (ground_truth, change_log)
+
+        # Same dataset id, different scenario: refuse rather than mix or overwrite.
+        altered = tmp_path / "altered.yaml"
+        with open(scenario) as f:
+            altered.write_text(f.read().replace("peak_db: 12", "peak_db: 9"))
+        clash = _generate(altered, first)
+        assert clash.returncode != 0
+        assert "different configuration" in clash.stderr
+        assert _records(db) == (ground_truth, change_log)
+
+        # Same file, fresh database: identical records and identical KPIs.
+        assert _generate(scenario, second).returncode == 0
+        other = mongo_client[second]
+        assert _records(other) == (ground_truth, change_log)
+        cell = by_id["duct_01"]["cell_names"][0]
+
+        def series(database):
+            query = {"meta.cell_name": cell}
+            return list(database.kpis_lte.find(query, {"_id": False}).sort("ts"))
+
+        assert series(db) == series(other)
+    finally:
+        mongo_client.drop_database(first)
+        mongo_client.drop_database(second)

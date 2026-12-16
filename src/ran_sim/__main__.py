@@ -1,12 +1,11 @@
 import argparse
 import os
-from datetime import datetime
+import sys
 
-import yaml
 from pymongo import MongoClient
 
-from .generator import generate_dataset
-from .models import GeneratorConfig, ScenarioConfig, TopologyConfig
+from .generator import DatasetConflictError, generate_dataset
+from .scenarios import load_scenario_file
 
 
 def main() -> None:
@@ -21,33 +20,29 @@ def main() -> None:
         ),
     )
     generate.add_argument("--database", default="ran", help="MongoDB database name")
-    generate.add_argument("--seed", type=int, default=42, help="Random seed")
+    generate.add_argument(
+        "--seed", type=int, default=None, help="Override dataset.seed from the scenario file"
+    )
     args = parser.parse_args()
 
-    with open(args.scenario) as f:
-        scenario_cfg = ScenarioConfig(**yaml.safe_load(f))
-
-    with open("config/topology.yaml") as f:
-        topo_raw = yaml.safe_load(f)
-
-    topo_cfg = TopologyConfig(
-        total_lte=topo_raw.get("total_lte", 200),
-        total_nr=topo_raw.get("total_nr", 80),
-        sites={},  # will be populated by generate_topology
-        area_params=topo_raw.get("area_params", {}),
-        scenarios=topo_raw.get("scenarios", []),
-    )
-
-    gen_cfg = GeneratorConfig(
-        topology=topo_cfg,
-        scenarios=[scenario_cfg],
-        seed=args.seed,
-        dataset_id=f"dataset_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
-    )
+    spec = load_scenario_file(args.scenario)
+    if args.seed is not None:
+        spec.dataset.seed = args.seed
 
     client: MongoClient = MongoClient(args.mongo_uri)
-    result = generate_dataset(gen_cfg, client, args.database)
-    print(f"Dataset generated: {result['dataset_id']} with {result['lte_docs']} LTE docs, {result['nr_docs']} NR docs")
+    try:
+        result = generate_dataset(spec, client, args.database)
+    except DatasetConflictError as error:
+        sys.exit(f"error: {error}")
+
+    if result["status"] == "exists":
+        print(f"Dataset generated previously: {result['dataset_id']} already exists, nothing to do")
+    else:
+        print(
+            f"Dataset generated: {result['dataset_id']} with {result['lte_docs']} LTE docs, "
+            f"{result['nr_docs']} NR docs, {result['ground_truth']} ground_truth records, "
+            f"{result['change_log']} change_log records"
+        )
 
 
 if __name__ == "__main__":

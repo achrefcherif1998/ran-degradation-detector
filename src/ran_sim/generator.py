@@ -7,7 +7,9 @@ import pandas as pd
 from pymongo import MongoClient
 from scipy.signal import lfilter
 
-from .models import CellConfig, GeneratorConfig
+from .injectors import build_injections
+from .models import CellConfig, GeneratorConfig, TopologyConfig
+from .scenarios import ScenarioFile
 from .topology import (
     _load_topology_config,
     create_latent_parameters,
@@ -29,6 +31,10 @@ UL_PEAK_FACTOR = 0.21
 # Target within-cell correlation between DL PRB utilization and DL SINR: a busy cell
 # sits among busy neighbours, so inter-cell interference rises with load.
 DL_SINR_LOAD_CORRELATION = -0.30
+
+class DatasetConflictError(ValueError):
+    """A dataset with the same id but a different configuration already exists."""
+
 
 # 1 Mbps sustained for one hour = 3600 Mbit = 0.45 GB
 MBPS_TO_GB_PER_HOUR = 3600 / 8 / 1000
@@ -384,10 +390,26 @@ def _kpi_documents(df: pd.DataFrame, dataset_id: str) -> List[Dict[str, Any]]:
 
 
 def generate_dataset(
-    config: GeneratorConfig, mongo_client: MongoClient, database: str = "ran"
+    spec: ScenarioFile, mongo_client: MongoClient, database: str = "ran"
 ) -> Dict[str, Any]:
-    """Generate a full dataset and insert it into MongoDB (layout: docs/SPEC.md section 4)."""
+    """Generate a dataset and insert it into MongoDB (layout: docs/SPEC.md section 4).
+
+    Idempotent on `dataset.id`: if the dataset is already complete and was generated from
+    the same configuration nothing is written; a different configuration is an error.
+    """
+    dataset_id = spec.dataset.id
+    scenario_config = spec.model_dump(mode="json")
     db = mongo_client[database]
+
+    existing_record = db.datasets.find_one({"dataset_id": dataset_id})
+    if existing_record is not None:
+        if existing_record["scenario_config"] != scenario_config:
+            raise DatasetConflictError(
+                f"dataset '{dataset_id}' already exists in '{database}' with a different "
+                "configuration; change dataset.id or use another database"
+            )
+        return {"dataset_id": dataset_id, "status": "exists"}
+
     existing = set(db.list_collection_names())
     for name in ("kpis_lte", "kpis_nr"):
         if name not in existing:
@@ -395,8 +417,24 @@ def generate_dataset(
                 name, timeseries={"timeField": "ts", "metaField": "meta", "granularity": "hours"}
             )
 
-    kpis_lte_df, kpis_nr_df = generate_all_dataframes(config)
-    sites, all_cells = generate_topology(seed=config.seed)
+    # No dataset record, so anything stored under this id is left over from a failed run.
+    for name in ("kpis_lte", "kpis_nr"):
+        db[name].delete_many({"meta.dataset_id": dataset_id})
+    for name in ("cells_lte", "cells_nr", "ground_truth", "change_log"):
+        db[name].delete_many({"dataset_id": dataset_id})
+
+    seed = spec.dataset.seed
+    sites, all_cells = generate_topology(seed=seed)
+    injections = build_injections(spec, all_cells)
+    config = GeneratorConfig(
+        topology=TopologyConfig(sites={}, area_params={}, scenarios=[]),
+        scenarios=[],
+        seed=seed,
+        dataset_id=dataset_id,
+    )
+    kpis_lte_df, kpis_nr_df = generate_all_dataframes(
+        config, start=spec.dataset.start, hooks=injections.hooks
+    )
 
     counts = {"sites": len(sites)}
     doc_counts = {}
@@ -406,22 +444,27 @@ def generate_dataset(
         for cell in cells:
             doc = cell.model_dump(exclude={"name", "site"}, exclude_none=True)
             cell_docs.append(
-                {"dataset_id": config.dataset_id, "cell_name": cell.name, "site_name": cell.site,
-                 **doc}
+                {"dataset_id": dataset_id, "cell_name": cell.name, "site_name": cell.site, **doc}
             )
         db[f"cells_{tech}"].insert_many(cell_docs)
-        kpi_docs = _kpi_documents(df, config.dataset_id)
+        kpi_docs = _kpi_documents(df, dataset_id)
         db[f"kpis_{tech}"].insert_many(kpi_docs, ordered=False)
         counts[f"{tech}_cells"] = len(cells)
         doc_counts[tech] = len(kpi_docs)
 
-    # Written last: a dataset record means its cells and KPIs are all present.
+    # Copies, because insert_many adds an _id to the dicts it is given.
+    if injections.ground_truth:
+        db.ground_truth.insert_many([dict(r) for r in injections.ground_truth])
+    if injections.change_log:
+        db.change_log.insert_many([dict(r) for r in injections.change_log])
+
+    # Written last: a dataset record means everything above is present.
     timestamps = pd.concat([kpis_lte_df["ts"], kpis_nr_df["ts"]])
     db.datasets.insert_one({
-        "dataset_id": config.dataset_id,
-        "seed": config.seed,
+        "dataset_id": dataset_id,
+        "seed": seed,
         "created_at": datetime.now(timezone.utc),
-        "scenario_config": config.scenarios[0].model_dump() if config.scenarios else {},
+        "scenario_config": scenario_config,
         "counts": counts,
         "date_range": {
             "start": timestamps.min().to_pydatetime(),
@@ -430,8 +473,10 @@ def generate_dataset(
     })
 
     return {
-        "dataset_id": config.dataset_id,
+        "dataset_id": dataset_id,
         "lte_docs": doc_counts["lte"],
         "nr_docs": doc_counts["nr"],
+        "ground_truth": len(injections.ground_truth),
+        "change_log": len(injections.change_log),
         "status": "generated",
     }
