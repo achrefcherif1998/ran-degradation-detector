@@ -413,13 +413,15 @@ def test_prb_ul_distinct_from_dl():
 
 @pytest.mark.parametrize("direction", ["dl", "ul"])
 def test_volume_matches_hourly_throughput(direction):
-    """X Mbps sustained for one hour is X * 3600 / 8 / 1000 GB."""
+    """Volume comes from cell throughput; X Mbps for one hour is X * 0.45 GB."""
     _, all_cells = generate_topology(seed=42)
-    df = generate_kpi_series(all_cells[0], seed=100).dropna(subset=["rsrp_avg"])
+    cell = all_cells[0]
+    df = generate_kpi_series(cell, seed=100).dropna(subset=["rsrp_avg"])
     df = df[df["rsrp_avg"] != 0]
-    np.testing.assert_allclose(
-        df[f"{direction}_volume_gb"], df[f"user_{direction}_tput_mbps"] * 0.45
-    )
+    peak_mbps = (40 if cell.band in ("B40", "B38", "n78") else 20) * 4.0
+    sinr = df["sinr_dl_avg" if direction == "dl" else "sinr_ul_pusch"]
+    cell_mbps = peak_mbps * ((sinr + 5) / 25).clip(0.05, 1) * df[f"prb_util_{direction}"] / 100
+    np.testing.assert_allclose(df[f"{direction}_volume_gb"], cell_mbps * 0.45)
 
 
 def test_healthy_rsrp_is_stationary():
@@ -431,3 +433,59 @@ def test_healthy_rsrp_is_stationary():
         rsrp = rsrp.where(rsrp < -1)
         ratios.append(rsrp[504:].std() / rsrp[:504].std())
     assert 0.9 < np.median(ratios) < 1.1, f"Late/early RSRP std ratio {np.median(ratios):.2f}"
+
+
+def _clean(df):
+    """Rows that are neither missing nor counter glitches."""
+    df = df.dropna(subset=["rsrp_avg"])
+    return df[df["rsrp_avg"] != 0]
+
+
+def test_dl_sinr_tracks_rsrp():
+    _, all_cells = generate_topology(seed=42)
+    for cell in all_cells[:10]:
+        df = _clean(generate_kpi_series(cell, seed=140))
+        corr = df["rsrp_avg"].corr(df["sinr_dl_avg"])
+        assert corr > 0.5, f"{cell.name}: RSRP vs DL SINR correlation {corr:.2f}"
+
+
+def test_coverage_hole_degrades_radio_quality_and_throughput():
+    _, all_cells = generate_topology(seed=42)
+    cell = all_cells[0]
+    offset = np.zeros(1008)
+    offset[504:] = -12.0
+    healthy = generate_kpi_series(cell, seed=141)
+    hole = generate_kpi_series(cell, seed=141, rsrp_offset_db=offset)
+
+    pd.testing.assert_frame_equal(healthy[:504], hole[:504])
+    h, d = _clean(healthy[504:]), _clean(hole[504:])
+    assert d["sinr_dl_avg"].mean() < h["sinr_dl_avg"].mean() - 4
+    assert d["cqi_avg"].mean() < h["cqi_avg"].mean() - 2
+    assert d["user_dl_tput_mbps"].mean() < 0.85 * h["user_dl_tput_mbps"].mean()
+
+
+@pytest.mark.parametrize("direction", ["dl", "ul"])
+def test_user_throughput_falls_as_prb_rises(direction):
+    _, all_cells = generate_topology(seed=42)
+    for cell in all_cells[:10]:
+        df = _clean(generate_kpi_series(cell, seed=142))
+        prb, tput = df[f"prb_util_{direction}"], df[f"user_{direction}_tput_mbps"]
+        busy = tput[prb >= prb.quantile(0.75)].mean()
+        quiet = tput[prb <= prb.quantile(0.25)].mean()
+        assert busy < 0.95 * quiet, f"{cell.name}: {direction} busy {busy:.1f} vs quiet {quiet:.1f}"
+
+
+def test_congestion_raises_prb_and_volume_but_lowers_user_throughput():
+    _, all_cells = generate_topology(seed=42)
+    cell = all_cells[0]
+    multiplier = np.ones(1008)
+    multiplier[504:] = 1.6
+    healthy = generate_kpi_series(cell, seed=143)
+    congested = generate_kpi_series(cell, seed=143, load_multiplier=multiplier)
+
+    pd.testing.assert_frame_equal(healthy[:504], congested[:504])
+    h, c = _clean(healthy[504:]), _clean(congested[504:])
+    for direction in ("dl", "ul"):
+        assert c[f"prb_util_{direction}"].mean() > 1.3 * h[f"prb_util_{direction}"].mean()
+        assert c[f"{direction}_volume_gb"].mean() > h[f"{direction}_volume_gb"].mean()
+        assert c[f"user_{direction}_tput_mbps"].mean() < 0.9 * h[f"user_{direction}_tput_mbps"].mean()

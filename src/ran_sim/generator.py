@@ -30,7 +30,14 @@ NR_ONLY_COLS = [
 ]
 
 
-def generate_kpi_series(cell: CellConfig, seed: int, hours: int = 1008) -> pd.DataFrame:
+def generate_kpi_series(
+    cell: CellConfig,
+    seed: int,
+    hours: int = 1008,
+    *,
+    rsrp_offset_db: float | np.ndarray = 0.0,
+    load_multiplier: float | np.ndarray = 1.0,
+) -> pd.DataFrame:
     """Generate hourly KPIs from latent variables for one cell.
 
     All KPIs derive from shared physical latent variables (path loss drift,
@@ -40,6 +47,15 @@ def generate_kpi_series(cell: CellConfig, seed: int, hours: int = 1008) -> pd.Da
     Reliability KPIs (drop/failure rates) rise mildly with low SINR, low RSRP
     margin and high load, but stay low in healthy conditions so injectors can
     push them into degraded territory.
+
+    Injection hooks (scalar or one value per hour); the defaults give a healthy cell.
+    They do not change the random draws, so a run is directly comparable to the
+    healthy run with the same cell and seed.
+
+    - rsrp_offset_db: added to path loss (negative = coverage loss). Propagates to
+      DL and UL SINR, CQI, UL MCS, throughput and the reliability KPIs.
+    - load_multiplier: scales offered load. Propagates to users, PRB utilization,
+      volume and per-user throughput.
     """
     params = create_latent_parameters(cell, seed)
     rng = np.random.default_rng(seed)
@@ -67,7 +83,7 @@ def generate_kpi_series(cell: CellConfig, seed: int, hours: int = 1008) -> pd.Da
     # cross-cell busy-hour PRB targets (p10 20-25%, p50 40-45%, p90 60-70%).
     base_users = params["base_load"] * params["user_scale"] * tdd_mult * cell_load_spread
     user_counts = np.clip(
-        base_users * diurnal_profile, 0, 500
+        base_users * diurnal_profile * load_multiplier, 0, 500
     ).astype(int)
 
     # Slow, mean-reverting path loss variation (AR(1), stationary std 2 dB). A healthy
@@ -77,10 +93,11 @@ def generate_kpi_series(cell: CellConfig, seed: int, hours: int = 1008) -> pd.Da
     innovations = rng.normal(0, np.sqrt(1 - phi**2), hours)
     innovations[0] = rng.normal(0, 1)
     path_loss_drift = drift_std * lfilter([1.0], [1.0, -phi], innovations)
+    path_loss = path_loss_drift + rsrp_offset_db
     rsrp = np.clip(
         params["rsrp_mu"]
         + rng.normal(0, params["rsrp_sigma"], hours)
-        + path_loss_drift,
+        + path_loss,
         -120,
         -50,
     )
@@ -104,7 +121,7 @@ def generate_kpi_series(cell: CellConfig, seed: int, hours: int = 1008) -> pd.Da
 
     sinr_ul = np.clip(rsrp - noise_floor, -20, 30)
     sinr_dl = np.clip(
-        params["sinr_mu"] + rng.normal(0, params["sinr_sigma"] * 0.5, hours) + path_loss_drift * 0.5,
+        params["sinr_mu"] + rng.normal(0, params["sinr_sigma"] * 0.5, hours) + path_loss * 0.5,
         -20,
         30,
     )
@@ -121,16 +138,20 @@ def generate_kpi_series(cell: CellConfig, seed: int, hours: int = 1008) -> pd.Da
     ul_load_ratio = np.clip(rng.normal(0.55, 0.06, hours), 0.3, 0.8)
     prb_util_ul = prb_util_dl * ul_load_ratio
 
-    # DL throughput from PRB capacity and spectral efficiency:
-    #   max = bandwidth_MHz * spectral_efficiency_bps_per_Hz
-    #   actual = max * PRB_util * SE_factor(SINR)
-    # SE_factor maps SINR (dB) to a 0..1 fraction of peak spectral efficiency.
+    # Two different throughputs:
+    #   cell throughput = peak * SE_factor(SINR) * PRB_util     -> rises with load, gives volume
+    #   user throughput = peak * SE_factor(SINR) * free share   -> falls with load
+    # SE_factor maps SINR (dB) to a 0..1 fraction of peak spectral efficiency. The free
+    # share is a processor-sharing approximation, floored so a full cell still serves users.
     bandwidth_mhz = 40.0 if cell.band in ("B40", "B38", "n78") else 20.0
     peak_se_bps_hz = 4.0
     cell_peak_mbps = bandwidth_mhz * peak_se_bps_hz
-    se_factor = np.clip((sinr_dl + 5.0) / 25.0, 0.05, 1.0)
-    dl_tput_mbps = cell_peak_mbps * (prb_util_dl / 100) * se_factor
-    ul_tput_mbps = cell_peak_mbps * (prb_util_ul / 100) * np.clip((sinr_ul + 5.0) / 25.0, 0.05, 1.0)
+    dl_link_mbps = cell_peak_mbps * np.clip((sinr_dl + 5.0) / 25.0, 0.05, 1.0)
+    ul_link_mbps = cell_peak_mbps * np.clip((sinr_ul + 5.0) / 25.0, 0.05, 1.0)
+    dl_cell_mbps = dl_link_mbps * prb_util_dl / 100
+    ul_cell_mbps = ul_link_mbps * prb_util_ul / 100
+    dl_tput_mbps = dl_link_mbps * np.maximum(1 - prb_util_dl / 100, 0.05)
+    ul_tput_mbps = ul_link_mbps * np.maximum(1 - prb_util_ul / 100, 0.05)
 
     rrc_users_avg = np.maximum(user_counts - rng.integers(0, 20, hours), 0)
     rrc_users_max = user_counts
@@ -221,8 +242,8 @@ def generate_kpi_series(cell: CellConfig, seed: int, hours: int = 1008) -> pd.Da
         "prb_util_ul": apply(prb_util_ul).tolist(),
         "rrc_users_avg": apply(rrc_users_avg).tolist(),
         "rrc_users_max": apply(rrc_users_max).tolist(),
-        "dl_volume_gb": apply(dl_tput_mbps * MBPS_TO_GB_PER_HOUR).tolist(),
-        "ul_volume_gb": apply(ul_tput_mbps * MBPS_TO_GB_PER_HOUR).tolist(),
+        "dl_volume_gb": apply(dl_cell_mbps * MBPS_TO_GB_PER_HOUR).tolist(),
+        "ul_volume_gb": apply(ul_cell_mbps * MBPS_TO_GB_PER_HOUR).tolist(),
         "user_dl_tput_mbps": apply(dl_tput_mbps).tolist(),
         "user_ul_tput_mbps": apply(ul_tput_mbps).tolist(),
         "ul_mcs_avg": apply(ul_mcs).tolist(),

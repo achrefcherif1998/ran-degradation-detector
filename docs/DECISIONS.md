@@ -23,6 +23,8 @@
 - **Path loss variation**: Stationary AR(1) (phi 0.9, std 2 dB), so the warm-up and the scenario window share the same healthy statistics.
 - **Uplink KPIs**: UL PRB utilization is DL times a noisy ~0.55 ratio; UL MCS is derived from UL SINR.
 - **Volumes**: GB per hour = average Mbps x 0.45.
+- **Cell vs user throughput**: Volume is derived from cell throughput (link rate x PRB utilization, rises with load). `user_*_tput_mbps` is link rate x free PRB share (floored at 5%, falls with load), so congestion shows as PRB up and user throughput down.
+- **Injection hooks**: `generate_kpi_series` takes `rsrp_offset_db` and `load_multiplier` (scalar or per hour). Injectors should perturb these latent inputs rather than edit output KPIs, so dependent KPIs move together. An RSRP offset reaches DL SINR at 0.5 dB per dB.
 
 ## Assumptions
 - MongoDB available in CI as a service container, and locally through Docker Compose
