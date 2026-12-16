@@ -265,4 +265,6 @@ def create_latent_parameters(cell: CellConfig, seed: int) -> Dict:
         "base_load": base_load,
         "diurnal_mult": diurnal_mult,
         "tdd_load_multiplier": area_params["tdd_load_multiplier"],
+        "user_scale": area_params["user_scale"],
+        "cell_load_sigma": area_params["cell_load_sigma"],
     }

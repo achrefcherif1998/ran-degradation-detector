@@ -10,6 +10,8 @@ area_params:
     noise_floor_base: -100
     noise_floor_std: 4
     load_factor: 0.45
+    user_scale: 67
+    cell_load_sigma: 0.35
     diurnal_shape:
       0: 0.22
       1: 0.21
@@ -45,6 +47,8 @@ area_params:
     noise_floor_base: -104
     noise_floor_std: 4
     load_factor: 0.38
+    user_scale: 84
+    cell_load_sigma: 0.35
     diurnal_shape:
       0: 0.28
       1: 0.26
@@ -80,6 +84,8 @@ area_params:
     noise_floor_base: -108
     noise_floor_std: 3
     load_factor: 0.3
+    user_scale: 123
+    cell_load_sigma: 0.35
     diurnal_shape:
       0: 0.25
       1: 0.24
@@ -115,6 +121,8 @@ area_params:
     noise_floor_base: -96
     noise_floor_std: 5
     load_factor: 0.42
+    user_scale: 75
+    cell_load_sigma: 0.35
     diurnal_shape:
       0: 0.28
       1: 0.26

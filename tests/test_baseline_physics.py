@@ -143,25 +143,6 @@ def test_sinr_cqi_monotonic():
     assert spearman > 0.9, f"SINR-CQI Spearman {spearman:.3f} <= 0.9"
 
 
-def test_cqi_mcs_monotonic():
-    """CQI vs MCS monotonic: binned means strictly increasing, Spearman > 0.9"""
-    sites, all_cells = generate_topology(seed=42)
-    cell = all_cells[0]
-
-    df = generate_kpi_series(cell, seed=100)
-    df = df.dropna(subset=["cqi_avg", "ul_mcs_avg"])
-
-    # Binned means: MCS should increase with CQI
-    df["cqi_bin"] = pd.cut(df["cqi_avg"], bins=10)
-    binned = df.groupby("cqi_bin", observed=True)["ul_mcs_avg"].mean()
-    binned = binned.dropna()
-    diffs = binned.diff().dropna()
-    assert (diffs >= -0.1).all(), f"CQI-MCS not monotonic: {binned.values}"
-
-    spearman, _ = stats.spearmanr(df["cqi_avg"], df["ul_mcs_avg"])
-    assert spearman > 0.9, f"CQI-MCS Spearman {spearman:.3f} <= 0.9"
-
-
 def test_throughput_prb_capacity():
     """DL throughput <= theoretical PRB capacity from bandwidth and spectral efficiency"""
     sites, all_cells = generate_topology(seed=42)
@@ -398,3 +379,56 @@ def test_prb_utilization_busy_hour_distribution():
     assert 40 <= p50 <= 45, f"Busy-hour median {p50:.1f}% not in [40, 45]%"
     assert 60 <= p90 <= 70, f"Busy-hour p90 {p90:.1f}% not in [60, 70]%"
     assert p99 < 85, f"Busy-hour p99 {p99:.1f}% >= 85%"
+
+
+def test_load_heterogeneity_differs_between_cells_at_same_seed():
+    """Two cells with identical configuration but different names get different load."""
+    _, all_cells = generate_topology(seed=42)
+    base = all_cells[0]
+    means = [
+        generate_kpi_series(base.model_copy(update={"name": f"4G_probe_{i}"}), seed=7)[
+            "rrc_users_max"
+        ].median()
+        for i in range(12)
+    ]
+    assert len(set(means)) > 3, f"Per-cell load factor is shared across cells: {means}"
+
+
+def test_ul_mcs_follows_ul_sinr():
+    _, all_cells = generate_topology(seed=42)
+    df = generate_kpi_series(all_cells[0], seed=100).dropna(subset=["rsrp_avg"])
+    df = df[df["rsrp_avg"] != 0]  # drop glitch rows
+    ul, _ = stats.spearmanr(df["sinr_ul_pusch"], df["ul_mcs_avg"])
+    dl, _ = stats.spearmanr(df["sinr_dl_avg"], df["ul_mcs_avg"])
+    assert ul > 0.9, f"UL SINR vs UL MCS Spearman {ul:.3f}"
+    assert ul > dl + 0.2, f"UL MCS should track UL ({ul:.3f}) far more than DL ({dl:.3f})"
+
+
+def test_prb_ul_distinct_from_dl():
+    _, all_cells = generate_topology(seed=42)
+    df = generate_kpi_series(all_cells[0], seed=100).dropna(subset=["rsrp_avg"])
+    df = df[df["rsrp_avg"] != 0]
+    assert not np.allclose(df["prb_util_ul"], df["prb_util_dl"])
+    assert df["prb_util_ul"].mean() < df["prb_util_dl"].mean()
+
+
+@pytest.mark.parametrize("direction", ["dl", "ul"])
+def test_volume_matches_hourly_throughput(direction):
+    """X Mbps sustained for one hour is X * 3600 / 8 / 1000 GB."""
+    _, all_cells = generate_topology(seed=42)
+    df = generate_kpi_series(all_cells[0], seed=100).dropna(subset=["rsrp_avg"])
+    df = df[df["rsrp_avg"] != 0]
+    np.testing.assert_allclose(
+        df[f"{direction}_volume_gb"], df[f"user_{direction}_tput_mbps"] * 0.45
+    )
+
+
+def test_healthy_rsrp_is_stationary():
+    """No time-growing variance: the last 21 days look like the 21-day warm-up."""
+    _, all_cells = generate_topology(seed=42)
+    ratios = []
+    for i, cell in enumerate(all_cells[:40]):
+        rsrp = generate_kpi_series(cell, seed=130 + i)["rsrp_avg"]
+        rsrp = rsrp.where(rsrp < -1)
+        ratios.append(rsrp[504:].std() / rsrp[:504].std())
+    assert 0.9 < np.median(ratios) < 1.1, f"Late/early RSRP std ratio {np.median(ratios):.2f}"

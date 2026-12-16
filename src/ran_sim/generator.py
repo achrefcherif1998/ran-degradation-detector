@@ -1,9 +1,10 @@
+import zlib
 from datetime import datetime, timedelta
 from typing import Dict, List, Tuple
 
 import numpy as np
 import pandas as pd
-import zlib
+from scipy.signal import lfilter
 
 from .models import CellConfig, GeneratorConfig
 from .topology import create_latent_parameters, generate_topology, validate_topology
@@ -12,6 +13,9 @@ from .topology import create_latent_parameters, generate_topology, validate_topo
 MISSING_SAMPLE_RATE = 0.005
 # Fraction of hourly counter glitches (implausible sentinel values)
 GLITCH_RATE = 0.002
+
+# 1 Mbps sustained for one hour = 3600 Mbit = 0.45 GB
+MBPS_TO_GB_PER_HOUR = 3600 / 8 / 1000
 
 # LTE-only KPI columns
 LTE_ONLY_COLS = [
@@ -51,26 +55,27 @@ def generate_kpi_series(cell: CellConfig, seed: int, hours: int = 1008) -> pd.Da
     # TDD capacity layer carries more traffic than FDD
     tdd_mult = params.get("tdd_load_multiplier", 2.0) if cell.duplex_mode == "TDD" else 1.0
 
-    # Per-cell load heterogeneity factor (lognormal, median ~1.0).
+    # Per-cell load heterogeneity factor (clipped normal around 1.0; a lognormal tail
+    # is too long to hold p90 60-70% and p99 < 85% at the same time).
     # Spreads busy-hour PRB utilization across cells so p10/p50/p90 differ.
-    cell_load_spread = float(np.random.default_rng(seed + 999_983).lognormal(0.0, 0.15))
+    # Keyed by cell name as well as seed, so cells sharing a seed still differ.
+    spread_rng = np.random.default_rng([seed, zlib.crc32(cell.name.encode())])
+    cell_load_spread = float(np.clip(spread_rng.normal(1.0, params["cell_load_sigma"]), 0.3, 1.9))
 
-    # Area-type-specific base load multiplier to hit busy-hour targets:
-    # urban needs higher, rural lower. Targets: night 5-15%, busy 40-70%,
-    # p10 20-25%, p50 40-45%, p90 60-70%, p99 < 85% across all cells.
-    area_multiplier = {
-        "urban": 78,
-        "suburban": 80,
-        "rural": 85,
-        "coastal": 83,
-    }[cell.area_type]
-
-    base_users = params["base_load"] * area_multiplier * tdd_mult * cell_load_spread
+    # user_scale is calibrated per area type in config/topology.yaml against the
+    # cross-cell busy-hour PRB targets (p10 20-25%, p50 40-45%, p90 60-70%).
+    base_users = params["base_load"] * params["user_scale"] * tdd_mult * cell_load_spread
     user_counts = np.clip(
         base_users * diurnal_profile, 0, 500
     ).astype(int)
 
-    path_loss_drift = rng.normal(0, 0.005 * np.arange(hours))
+    # Slow, mean-reverting path loss variation (AR(1), stationary std 2 dB). A healthy
+    # cell must look the same in the warm-up and in the window where faults are injected.
+    phi = 0.9
+    drift_std = 2.0
+    innovations = rng.normal(0, np.sqrt(1 - phi**2), hours)
+    innovations[0] = rng.normal(0, 1)
+    path_loss_drift = drift_std * lfilter([1.0], [1.0, -phi], innovations)
     rsrp = np.clip(
         params["rsrp_mu"]
         + rng.normal(0, params["rsrp_sigma"], hours)
@@ -103,14 +108,16 @@ def generate_kpi_series(cell: CellConfig, seed: int, hours: int = 1008) -> pd.Da
     )
 
     # CQI from DL SINR (monotonic mapping)
-    cqi_dl = np.clip(np.round(1 + (sinr_dl - (-10)) / 2), 0, 15)
+    # cqi_avg is an hourly average of CQI reports, so it is not an integer.
+    cqi_dl = np.clip(1 + (sinr_dl - (-10)) / 2, 0, 15)
 
     # PRB utilization: base_load * diurnal scaled to realistic range
     # Target busy-hour: p10 20-25%, median 40-45%, p90 60-70%, p99 < 85%
     # PRB capacity: B40 (40 MHz) = 150 PRBs, B20/B3/B1/n28 (20 MHz) = 75 PRBs
     prb_capacity_dl = 150 if cell.band in ("B40", "B38", "n78") else 75
     prb_util_dl = np.clip(user_counts / prb_capacity_dl * 100, 0, 100)
-    prb_util_ul = np.clip(user_counts / prb_capacity_dl * 100, 0, 100)
+    ul_load_ratio = np.clip(rng.normal(0.55, 0.06, hours), 0.3, 0.8)
+    prb_util_ul = prb_util_dl * ul_load_ratio
 
     # DL throughput from PRB capacity and spectral efficiency:
     #   max = bandwidth_MHz * spectral_efficiency_bps_per_Hz
@@ -126,7 +133,8 @@ def generate_kpi_series(cell: CellConfig, seed: int, hours: int = 1008) -> pd.Da
     rrc_users_avg = np.maximum(user_counts - rng.integers(0, 20, hours), 0)
     rrc_users_max = user_counts
 
-    mcs_dl = np.clip(np.round(cqi_dl * 0.8), 0, 15)
+    # UL MCS index (0-28) follows UL link quality.
+    ul_mcs = np.clip(np.round((sinr_ul + 6.0) * 0.8), 0, 28)
 
     # --- Reliability KPIs with load/SINR/RSRP dependency ---
     # Healthy baseline targets:
@@ -211,11 +219,11 @@ def generate_kpi_series(cell: CellConfig, seed: int, hours: int = 1008) -> pd.Da
         "prb_util_ul": apply(prb_util_ul).tolist(),
         "rrc_users_avg": apply(rrc_users_avg).tolist(),
         "rrc_users_max": apply(rrc_users_max).tolist(),
-        "dl_volume_gb": apply(dl_tput_mbps / 8).tolist(),
-        "ul_volume_gb": apply(ul_tput_mbps / 8).tolist(),
+        "dl_volume_gb": apply(dl_tput_mbps * MBPS_TO_GB_PER_HOUR).tolist(),
+        "ul_volume_gb": apply(ul_tput_mbps * MBPS_TO_GB_PER_HOUR).tolist(),
         "user_dl_tput_mbps": apply(dl_tput_mbps).tolist(),
         "user_ul_tput_mbps": apply(ul_tput_mbps).tolist(),
-        "ul_mcs_avg": apply(mcs_dl).tolist(),
+        "ul_mcs_avg": apply(ul_mcs).tolist(),
         # Accessibility / retainability
         "rrc_setup_sr": apply(rrc_setup_sr).tolist(),
         "erab_setup_sr": apply(erab_setup_sr).tolist(),
