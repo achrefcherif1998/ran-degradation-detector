@@ -51,6 +51,7 @@
 SPEC sections 7-9 are copied unchanged from the original `AGENT_PROMPT.md`. Where the implementation differs:
 
 - **Pooled MAD** (section 8, layer 1). The spec reads as median and MAD per hour x day-type bucket. The median is per bucket; the MAD is pooled over +-2 hours and both day types, with small-sample corrections and a per-KPI floor. A weekend bucket has about 6 samples, and a MAD from 6 samples put ~5% of healthy cell-hours beyond 3 sigma.
+- **Common mode for UL link quality** (section 8, layer 1). The spec subtracts the median per technology and area type. For `ul_interference_dbm`, `sinr_ul_pusch`, `ul_mcs_avg` and `ul_bler` the median of the other three area types' medians is subtracted instead: 28 of the 70 coastal LTE cells are TDD, and with a duct on all of them the area median removed 28% of the signal and pushed the healthy FDD cells to -0.53 sigma. Grouping by duplex mode removes all of it, because the duct is then the group median.
 - **Scenario schema** (section 7, "Scenario YAML" and the injector table). The implemented schema is `src/ran_sim/scenarios.py`:
 
   | | Spec | Implementation |

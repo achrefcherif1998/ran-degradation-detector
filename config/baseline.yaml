@@ -7,16 +7,20 @@ pool_hours: 2         # MAD pools residuals from +-2 hours of the scored hour, b
 #   up: an increase is worse, down: a decrease is worse,
 #   neutral: no inherent direction; the raw sign is kept and the KPI is left out of worse-rates.
 # mad_floor: lower bound on the MAD, in the KPI's own unit.
+# common_mode: what is subtracted as the network-wide shift (default: area).
+#   area: median of the cell's technology and area type. Right for anything that follows traffic.
+#   technology: median of the medians of the technology's other area types. Used for UL link quality, which
+#     does not follow local traffic but can degrade on most of one area at once (a duct).
 kpis:
   # radio
   rsrp_avg:            {direction: down,    mad_floor: 0.35}
   ss_rsrp_avg:         {direction: down,    mad_floor: 0.35}
   sinr_dl_avg:         {direction: down,    mad_floor: 0.35}
-  sinr_ul_pusch:       {direction: down,    mad_floor: 0.35}
-  ul_interference_dbm: {direction: up,      mad_floor: 0.35}
+  sinr_ul_pusch:       {direction: down,    mad_floor: 0.35, common_mode: technology}
+  ul_interference_dbm: {direction: up,      mad_floor: 0.35, common_mode: technology}
   cqi_avg:             {direction: down,    mad_floor: 0.15}
-  ul_mcs_avg:          {direction: down,    mad_floor: 0.35}
-  ul_bler:             {direction: up,      mad_floor: 0.0001}
+  ul_mcs_avg:          {direction: down,    mad_floor: 0.35, common_mode: technology}
+  ul_bler:             {direction: up,      mad_floor: 0.0001, common_mode: technology}
   ue_tx_power_avg_dbm: {direction: up,      mad_floor: 0.7}
   # load
   prb_util_dl:         {direction: up,      mad_floor: 1.35}

@@ -31,6 +31,10 @@ class KpiRule(BaseModel):
 
     direction: Literal["up", "down", "neutral"]
     mad_floor: float = Field(gt=0)
+    # What remove_common_mode subtracts: the median of the cell's own area type ("area"), or
+    # of the other area types of its technology ("technology"), which an event confined to
+    # the cell's area cannot move.
+    common_mode: Literal["area", "technology"] = "area"
 
     @property
     def sign(self) -> int:
@@ -178,25 +182,49 @@ def compute_deviations(
 
 
 def remove_common_mode(
-    z: pd.DataFrame, cells: pd.DataFrame, *, flagged: Optional[pd.DataFrame] = None
+    z: pd.DataFrame,
+    cells: pd.DataFrame,
+    *,
+    flagged: Optional[pd.DataFrame] = None,
+    config: Optional[BaselineConfig] = None,
 ) -> pd.DataFrame:
-    """Subtract the per-hour median deviation of each cell's technology and area type.
+    """Subtract the per-hour deviation that a cell shares with its peers.
+
+    What counts as peers is set per KPI by `common_mode` in the config:
+
+    - "area": the median of the cells with the same technology and area type.
+    - "technology": the median of the medians of the *other* area types of the same
+      technology. A fault on a large share of the cell's own area type (a duct on the coast)
+      is left in place, while a shift present in every area is still removed.
+
+    KPIs not in the config use "area".
 
     cells: frame with `cell_name`, `tech` and `area_type`.
-    flagged: cell-hours left out of the median (they are still adjusted). If every cell of
-        a group is flagged in some hour, nothing is subtracted for that group and hour.
+    flagged: cell-hours left out of the medians (they are still adjusted). If no cell is left
+        to take a median from in some hour, nothing is subtracted for that hour.
     """
+    config = config or load_config()
     info = cells.set_index("cell_name")
     names = z.index.get_level_values("cell_name")
     unknown = sorted(set(names) - set(info.index))
     if unknown:
         raise ValueError(f"cells missing from the cell table: {unknown[:5]}")
 
-    keys = [
-        info["tech"].reindex(names).to_numpy(),
-        info["area_type"].reindex(names).to_numpy(),
-        z.index.get_level_values("ts"),
-    ]
+    tech = info["tech"].reindex(names).to_numpy()
+    area = info["area_type"].reindex(names).to_numpy()
+    ts = z.index.get_level_values("ts")
     contributing = z.mask(pd.Series(_flag_mask(flagged, z.index), index=z.index), axis=0)
-    common = contributing.groupby(keys).transform("median")
+
+    common = contributing.groupby([tech, area, ts]).transform("median")
+    wide = [
+        k for k in z.columns if k in config.kpis and config.kpis[k].common_mode == "technology"
+    ]
+    if wide:
+        per_area = contributing[wide].groupby([tech, area, ts]).median()
+        for own in np.unique(area):
+            others = per_area[per_area.index.get_level_values(1) != own]
+            reference = others.groupby(level=[0, 2]).median()
+            in_area = area == own
+            keys = pd.MultiIndex.from_arrays([tech[in_area], ts[in_area]])
+            common.loc[in_area, wide] = reference.reindex(keys).to_numpy()
     return z - common.fillna(0.0)
