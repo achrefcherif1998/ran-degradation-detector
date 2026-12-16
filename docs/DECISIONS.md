@@ -46,6 +46,8 @@
 
 - **UL BLER and SCG drop rate**: Both are logistic in SINR (UL SINR for BLER, DL SINR for SCG drops) with damped multiplicative noise. They used to add a fixed amount when DL SINR < 10 dB, RSRP < -95 dBm or PRB > 70%, a 25-30x jump between adjacent 1 dB bins that put 15% of healthy cell-hours beyond 3 sigma. No other column changed. UL BLER now responds to UL interference on NR.
 
+- **No log or logit on drop rates**: Tried for `erab_drop_rate` and `volte_drop_rate`. Healthy cell-hours beyond 3 sigma fell from 2.7% to 1.2% and 2.9% to 1.3%, but the remaining exceedances moved to the better side and recall on a 2x drop-rate increase (40 cells, 3 days) fell from 26% to 2% and 24% to 1%. At a matched 1% false-alarm rate recall was still lower (17% to 9%, 16% to 9%). Both stay untransformed.
+
 ## Deviations from SPEC.md
 
 SPEC sections 7-9 are copied unchanged from the original `AGENT_PROMPT.md`. Where the implementation differs:
