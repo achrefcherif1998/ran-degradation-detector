@@ -78,13 +78,14 @@ z = remove_common_mode(result.z, cells)       # cells: cell_name, tech, area_typ
 
 `kpis` is a long frame as read from `kpis_lte` / `kpis_nr` or returned by `generate_all_dataframes`. Glitched and missing hours are handled. Both functions take an optional `flagged` frame (`cell_name`, `ts`) of cell-hours already known to be degraded, which are kept out of baselines and medians. Scoring starts after 14 days of data.
 
-Which direction is worse for each KPI, the MAD floors and the window lengths are in [`config/baseline.yaml`](config/baseline.yaml).
+Which direction is worse for each KPI, the MAD floors, the common-mode grouping and the window lengths are in [`config/baseline.yaml`](config/baseline.yaml).
 
 [`notebooks/03_baseline_deviation.ipynb`](notebooks/03_baseline_deviation.ipynb) has the validation results:
 
 - [Figure 12](docs/figures/figure_12.png): share of healthy cell-hours beyond 3 sigma, per KPI
 - [Figure 13](docs/figures/figure_13.png): a network-wide public holiday, before and after common-mode removal
 - [Figure 14](docs/figures/figure_14.png): duct target cells against control cells, by hour of day
+- [Figure 15](docs/figures/figure_15.png): the duct under a rolling baseline, a rolling baseline with ground-truth exclusion, and a frozen baseline
 
 ## Development
 
