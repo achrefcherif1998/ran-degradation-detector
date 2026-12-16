@@ -32,6 +32,11 @@
 - **Scenario schema**: docs/SPEC.md has no scenario schema, so it is defined in `src/ran_sim/scenarios.py` (approved in the Milestone 2 plan). `start_day` is 0-based; ground-truth `end` is exclusive.
 - **Interference drift**: Adds `ul_noise_offset_db` = peak_db x facing_sea x exp(-distance_to_coast / inland_decay_km) x ramp envelope x heat(day) x duct profile(hour - jitter(day)). Heat and jitter are regional (shared by all cells of a scenario). Spill cells are the other TDD cells of the same technology at each target's nearest neighbour sites. Severity is peak offset / 20 dB, capped at 1.
 - **Congestion**: Multiplies offered load in the configured hours, ramping over `ramp_days`. Severity is peak multiplier - 1, capped at 1.
+- **Step change**: `tx_power_offset_db` moves reported RSRP and DL SINR but not the uplink (unlike `rsrp_offset_db`, which is path loss). `bandwidth_factor` scales PRB capacity and peak rates. Severity is max(power loss / 15 dB, 1 - bandwidth_factor), capped at 1.
+- **Coverage hole**: RSRP offset and fewer users on the target, a load multiplier on its nearest neighbors (recorded as spill cells). Severity is RSRP loss / 20 dB, capped at 1.
+- **Handover cluster**: The target cell is given the PCI of the cell that shares the most neighbor lists with it. Every cell that has both as neighbors fails on those two relations; those source cells are the ground-truth cells. Severity is failure_rate / 0.5, capped at 1.
+- **Handover relation counters**: `ho_attempts` is split over a cell's neighbors with weights 1/rank; a relation succeeds at the cell's healthy intra- or inter-frequency success rate minus its injected failure probability. Cell-level `ho_intra_sr`/`ho_inter_sr` drop by the weighted failure probability of their relations.
+- **Benign events**: Load multipliers only, labelled `benign_event`. Severity is the size of the load change, so it says how anomalous the event is, not how harmful.
 - **change_log has no scenario reference**: The detector reads this collection, so records carry no scenario id or reason.
 
 ## Assumptions
