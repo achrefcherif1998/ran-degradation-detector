@@ -35,4 +35,3 @@
 - 42-day dataset ~201,600 LTE docs + 80,640 NR docs fits memory
 - Linear relationship between SINR and CQI for simplicity
 - TDD cells carry ~2x traffic of FDD in same sector (per spec)
-- Coastal interference modeled as UL noise floor increase for facing_sea cells

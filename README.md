@@ -20,6 +20,17 @@ python -m ran_sim generate --scenario config/scenarios/healthy.yaml --seed 42
 
 `MONGO_URI` or `--mongo-uri` selects the server, `--database` the database (default `ran`).
 
+## Baseline data
+
+[`notebooks/01_baseline_validation.ipynb`](notebooks/01_baseline_validation.ipynb) generates the seed-42 dataset, writes [`docs/baseline_summary.csv`](docs/baseline_summary.csv) and these figures:
+
+- [Figure 1](docs/figures/figure_1.png): busy-hour PRB utilization across cells, and UL interference by hour per area type
+- [Figure 2](docs/figures/figure_2.png): median within-cell KPI correlations
+- [Figure 3](docs/figures/figure_3.png): weekday against weekend load per area type
+- [Figure 4](docs/figures/figure_4.png): map of the 40 sites with the coastline
+
+Glitched hours carry the value `-9999` in every KPI and missing values are absent; drop both before computing statistics.
+
 ## Development
 
 ```bash
