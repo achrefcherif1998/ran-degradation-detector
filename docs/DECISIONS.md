@@ -14,11 +14,15 @@
 - **Determinism**: Single seed controls all random processes via `np.random.default_rng(seed)`.
 - **Topology Generation**: Exact counts enforced: 40 sites, 200 LTE (120 FDD/80 TDD), 80 NR (20 FDD/60 TDD), collision-free PCIs, NR anchor linkage to same-sector LTE cell.
 - **Missing samples & counter glitches**: ~0.5% missing samples + ~0.2% counter glitches (implausible sentinel values) injected for realism.
-- **VoLTE KPIs**: Only on LTE cells (`volte_traffic_erl`, `volte_cssr`, `volte_drop_rate`, `srvcc_ratio`). NaN on NR cells.
-- **NR-specific KPIs**: `ss_rsrp_avg`, `ul_bler`, `sgnb_addition_sr`, `scg_drop_rate`, `ue_tx_power_avg_dbm` on NR cells only.
-- **Coastal geometry**: `facing_sea` computed from circular distance between cell azimuth and coast bearing (~26.6° toward Sicily). `distance_to_coast_km` via Haversine.
+- **Per-technology columns**: LTE data only has `rsrp_avg`, `erab_*`, `volte_*` and `srvcc_ratio`; NR data only has `ss_rsrp_avg`, `ul_bler`, `sgnb_addition_sr`, `scg_drop_rate`, `ue_tx_power_avg_dbm`. Columns of the other technology are absent, not NaN.
+- **Geography**: Coastline, landward border and urban centres are defined in config/topology.yaml. Sites are sampled on land and area type is classified from position: urban within 4 km of a centre, else coastal within 5 km of the coastline, else suburban within 12 km of a centre, else rural. Cells are co-located with their site.
+- **facing_sea**: `(1 + cos(azimuth - bearing to the nearest coastline point)) / 2`, so 1 points at the sea, 0.5 is side-on and 0 points inland.
+- **No ducting in the healthy baseline**: No KPI depends on `facing_sea`, and coastal cells use the suburban UL noise-floor level. Duct interference comes only from the Milestone 2 injector, on TDD cells.
 - **DL interference**: Separate latent variable from UL noise floor.
-- **Counter glitch sentinels**: rates→1.5, dBm→0 dBm, counts→-1 (clearly invalid values for detection).
+- **Counter glitch sentinel**: Every KPI in a glitched hour is set to `-9999.0` (`GLITCH_SENTINEL`), which is outside the valid range of all KPIs including SINR and dBm values. Missing samples are NaN (omitted from MongoDB documents). Consumers must drop sentinel rows before computing statistics or baselines.
+- **Weekly pattern**: Offered load is multiplied by a per-area `weekend_factor` on Saturday and Sunday and by a per-day factor (sigma 3%) shared by all cells of the area type. The dataset seed drives the shared factor.
+- **Inter-cell interference**: DL SINR falls linearly with DL PRB utilization, with the slope set per cell so the within-cell correlation is about -0.3.
+- **UL/DL throughput**: Peak UL link rate is 0.21x DL, giving a median user UL throughput of about a quarter of DL.
 - **Load calibration**: Per-area `user_scale` and `cell_load_sigma` live in config/topology.yaml. The per-cell load factor is a clipped normal keyed by seed and cell name (a lognormal tail cannot hold busy-hour p90 60-70% and p99 < 85% together). Targets hold on average across seeds; any single seed can fall slightly outside a band, and the distribution test pins seed 120.
 - **Path loss variation**: Stationary AR(1) (phi 0.9, std 2 dB), so the warm-up and the scenario window share the same healthy statistics.
 - **Uplink KPIs**: UL PRB utilization is DL times a noisy ~0.55 ratio; UL MCS is derived from UL SINR.
