@@ -25,39 +25,16 @@ NR_ONLY_COLS = [
 ]
 
 
-def apply_missing_and_glitch(arr: np.ndarray) -> np.ndarray:
-    """Apply missing samples (~0.5%) and counter glitches (~0.2%).
-
-    Missing: NaN.
-    Glitch: implausible sentinel values:
-      - Rates/proportions (|v| <= 1): 1.5
-      - dBm metrics (negative): 0.0 dBm
-      - Positive metrics (counts/throughput): -1.0
-    """
-    result = arr.astype(float).copy()
-    missing_mask = np.random.default_rng().random(len(arr)) < MISSING_SAMPLE_RATE
-    glitch_mask = np.random.default_rng().random(len(arr)) < GLITCH_RATE
-    result[missing_mask] = np.nan
-    glitch_idx = np.where(glitch_mask)[0]
-    if len(glitch_idx) == 0:
-        return result
-    glitch_vals = arr[glitch_idx]
-    is_rate = np.abs(glitch_vals) <= 1.0
-    is_neg = (glitch_vals < 0) & (~is_rate)
-    result[glitch_idx] = np.where(
-        is_rate,
-        1.5,
-        np.where(is_neg, 0.0, -1.0),
-    )
-    return result
-
-
 def generate_kpi_series(cell: CellConfig, seed: int, hours: int = 1008) -> pd.DataFrame:
     """Generate hourly KPIs from latent variables for one cell.
 
     All KPIs derive from shared physical latent variables (path loss drift,
     RSRP, SINR, noise floor, load, diurnal shape) so relationships between KPIs
     are physically plausible rather than independently sampled.
+
+    Reliability KPIs (drop/failure rates) rise mildly with low SINR, low RSRP
+    margin and high load, but stay low in healthy conditions so injectors can
+    push them into degraded territory.
     """
     params = create_latent_parameters(cell, seed)
     rng = np.random.default_rng(seed)
@@ -67,13 +44,28 @@ def generate_kpi_series(cell: CellConfig, seed: int, hours: int = 1008) -> pd.Da
     # --- Latent variables ---
     # Base diurnal: night low (~0.6), busy hour high (~1.4)
     base_diurnal = params["diurnal_mult"]
-    # Add per-hour noise
-    diurnal_profile = base_diurnal * rng.normal(1, 0.05, hours)
-    diurnal_profile = np.clip(diurnal_profile, 0.3, 2.5)
+    # Per-hour noise: small so diurnal shape stays realistic
+    diurnal_profile = base_diurnal * rng.normal(1, 0.03, hours)
+    diurnal_profile = np.clip(diurnal_profile, 0.2, 2.5)
 
     # TDD capacity layer carries more traffic than FDD
     tdd_mult = params.get("tdd_load_multiplier", 2.0) if cell.duplex_mode == "TDD" else 1.0
-    base_users = params["base_load"] * 120 * tdd_mult
+
+    # Per-cell load heterogeneity factor (lognormal, median ~1.0).
+    # Spreads busy-hour PRB utilization across cells so p10/p50/p90 differ.
+    cell_load_spread = float(np.random.default_rng(seed + 999_983).lognormal(0.0, 0.15))
+
+    # Area-type-specific base load multiplier to hit busy-hour targets:
+    # urban needs higher, rural lower. Targets: night 5-15%, busy 40-70%,
+    # p10 20-25%, p50 40-45%, p90 60-70%, p99 < 85% across all cells.
+    area_multiplier = {
+        "urban": 78,
+        "suburban": 80,
+        "rural": 85,
+        "coastal": 83,
+    }[cell.area_type]
+
+    base_users = params["base_load"] * area_multiplier * tdd_mult * cell_load_spread
     user_counts = np.clip(
         base_users * diurnal_profile, 0, 500
     ).astype(int)
@@ -114,37 +106,74 @@ def generate_kpi_series(cell: CellConfig, seed: int, hours: int = 1008) -> pd.Da
     cqi_dl = np.clip(np.round(1 + (sinr_dl - (-10)) / 2), 0, 15)
 
     # PRB utilization: base_load * diurnal scaled to realistic range
-    # Target: night 5-15%, busy hour 40-70%, p99 < 85%
-    prb_capacity_dl = 75  # PRBs per cell
+    # Target busy-hour: p10 20-25%, median 40-45%, p90 60-70%, p99 < 85%
+    # PRB capacity: B40 (40 MHz) = 150 PRBs, B20/B3/B1/n28 (20 MHz) = 75 PRBs
+    prb_capacity_dl = 150 if cell.band in ("B40", "B38", "n78") else 75
     prb_util_dl = np.clip(user_counts / prb_capacity_dl * 100, 0, 100)
     prb_util_ul = np.clip(user_counts / prb_capacity_dl * 100, 0, 100)
 
-    dl_tput_mbps = user_counts * (sinr_dl / 10) * (prb_util_dl / 100) * 1.5
-    ul_tput_mbps = user_counts * (sinr_ul / 10) * (prb_util_ul / 100) * 0.8
+    # DL throughput from PRB capacity and spectral efficiency:
+    #   max = bandwidth_MHz * spectral_efficiency_bps_per_Hz
+    #   actual = max * PRB_util * SE_factor(SINR)
+    # SE_factor maps SINR (dB) to a 0..1 fraction of peak spectral efficiency.
+    bandwidth_mhz = 40.0 if cell.band in ("B40", "B38", "n78") else 20.0
+    peak_se_bps_hz = 4.0
+    cell_peak_mbps = bandwidth_mhz * peak_se_bps_hz
+    se_factor = np.clip((sinr_dl + 5.0) / 25.0, 0.05, 1.0)
+    dl_tput_mbps = cell_peak_mbps * (prb_util_dl / 100) * se_factor
+    ul_tput_mbps = cell_peak_mbps * (prb_util_ul / 100) * np.clip((sinr_ul + 5.0) / 25.0, 0.05, 1.0)
 
     rrc_users_avg = np.maximum(user_counts - rng.integers(0, 20, hours), 0)
     rrc_users_max = user_counts
 
     mcs_dl = np.clip(np.round(cqi_dl * 0.8), 0, 15)
 
-    # Accessibility / retainability rates (all in [0,1])
-    rrc_setup_sr = np.clip(0.99 + rng.normal(0, 0.005, hours), 0.9, 1.0)
-    erab_setup_sr = np.clip(0.995 + rng.normal(0, 0.003, hours), 0.9, 1.0)
-    erab_drop_rate = np.clip(rng.beta(1, 20, hours), 0.0, 0.05)
-    ho_intra_sr = np.clip(0.98 + rng.normal(0, 0.01, hours), 0.9, 1.0)
-    ho_inter_sr = np.clip(0.97 + rng.normal(0, 0.015, hours), 0.9, 1.0)
+    # --- Reliability KPIs with load/SINR/RSRP dependency ---
+    # Healthy baseline targets:
+    #   erab_drop_rate  median ~0.35%, p95 < 1%
+    #   volte_drop_rate median ~0.4%, p95 < 1.5%
+    #   volte_cssr      median ~99.6%, p5 > 99%
+    #   rrc_setup_sr    median ~99.7%
+    #   erab_setup_sr   median ~99.7%
+    #   ho_intra_sr     median ~99.0%
+    #
+    # Dependency: drop rates rise when SINR < 10 dB, RSRP < -95 dBm, or load > 70%
+
+    sinr_low_mask = (sinr_dl < 10).astype(float)
+    rsrp_low_mask = (rsrp < -95).astype(float)
+    load_high_mask = (prb_util_dl > 70).astype(float)
+    stress = np.clip(sinr_low_mask + rsrp_low_mask + load_high_mask, 0, 3)
+
+    # ERAB drop rate: beta base ~0.4%, boosted by stress
+    erab_drop_base = rng.beta(3, 50, hours) * 0.04  # median ~0.4%
+    erab_drop_rate = np.clip(erab_drop_base * (1 + stress * 0.5), 0.0, 0.05)
+
+    # VoLTE drop rate: beta base ~0.4%, boosted by stress
+    volte_drop_base = rng.beta(3, 60, hours) * 0.06  # median ~0.4%
+    volte_drop_rate = np.clip(volte_drop_base * (1 + stress * 0.6), 0.0, 0.05)
+
+    # VoLTE CSSR: high ~99.6%, slightly reduced by stress
+    volte_cssr = np.clip(0.996 + rng.normal(0, 0.002, hours) - stress * 0.002, 0.9, 1.0)
+
+    # RRC setup SR: high ~99.7%, reduced by stress
+    rrc_setup_sr = np.clip(0.997 + rng.normal(0, 0.002, hours) - stress * 0.003, 0.9, 1.0)
+
+    # ERAB setup SR: high ~99.7%, reduced by stress
+    erab_setup_sr = np.clip(0.997 + rng.normal(0, 0.002, hours) - stress * 0.002, 0.9, 1.0)
+
+    # HO intra SR: high ~99.0%, reduced by stress
+    ho_intra_sr = np.clip(0.990 + rng.normal(0, 0.005, hours) - stress * 0.005, 0.9, 1.0)
+    ho_inter_sr = np.clip(0.985 + rng.normal(0, 0.005, hours) - stress * 0.005, 0.9, 1.0)
     ho_attempts = rng.integers(0, 100, hours)
 
     # VoLTE KPIs (LTE only)
     volte_traffic_erl = np.clip(rrc_users_avg * 0.3 * rng.beta(2, 2, hours), 0, 500)
-    volte_cssr = np.clip(0.99 + rng.normal(0, 0.005, hours), 0.9, 1.0)
-    volte_drop_rate = np.clip(rng.beta(1, 30, hours), 0.0, 0.05)
     srvcc_ratio = np.clip(rng.beta(5, 1, hours) * 0.1, 0.0, 0.1)
 
     # NR-specific metrics
-    ul_bler = np.clip(rng.beta(1, 50, hours), 0.0, 0.1)
-    sgnb_addition_sr = np.clip(0.99 + rng.normal(0, 0.005, hours), 0.9, 1.0)
-    scg_drop_rate = np.clip(rng.beta(1, 40, hours), 0.0, 0.05)
+    ul_bler = np.clip(rng.beta(2, 200, hours) * 0.02 + stress * 0.01, 0.0, 0.1)
+    sgnb_addition_sr = np.clip(0.99 + rng.normal(0, 0.003, hours) - stress * 0.004, 0.9, 1.0)
+    scg_drop_rate = np.clip(rng.beta(2, 100, hours) * 0.01 + stress * 0.005, 0.0, 0.05)
     ue_tx_power_avg_dbm = np.clip(rng.normal(20, 3, hours), 10, 30)
     ss_rsrp_avg = rsrp + rng.normal(-2, 1, hours)
 

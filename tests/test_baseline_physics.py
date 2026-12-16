@@ -166,25 +166,23 @@ def test_throughput_prb_capacity():
     """DL throughput <= theoretical PRB capacity from bandwidth and spectral efficiency"""
     sites, all_cells = generate_topology(seed=42)
 
-    # B20 = 20 MHz, approx 100 PRBs, spectral efficiency ~4 bps/Hz (64 QAM)
-    # Theoretical max: 20e6 * 4 = 80 Mbps shared across PRBs
-    # Per PRB: 20e6/100 * 4 = 800 kbps = 0.8 Mbps per PRB at 100% SE
-    # With PRB utilization, max throughput = PRBs * util * SE_per_PRB
-    # Our formula: user_counts * (sinr/10) * (prb_util/100) * 1.5
-    # Should be <= bandwidth * spectral_efficiency
-
-    bandwidth_mhz = 20  # B20
-    spectral_efficiency_bps_hz = 4.0  # conservative 64QAM
-    theoretical_max_mbps = bandwidth_mhz * spectral_efficiency_bps_hz  # 80 Mbps
+    # Theoretical max per cell = bandwidth_MHz * spectral_efficiency_bps_per_Hz
+    # B20/B3/B1/n28 = 20 MHz, B40/B38/n78 = 40 MHz
+    # Spectral efficiency ~4 bps/Hz (64QAM at good SINR)
+    bandwidth_mhz = {"B20": 20, "B3": 20, "B1": 20, "n28": 20,
+                     "B40": 40, "B38": 40, "n78": 40}
+    spectral_efficiency_bps_hz = 4.0
 
     for cell in all_cells[:20]:  # test subset
         df = generate_kpi_series(cell, seed=50)
         df = df.dropna(subset=["user_dl_tput_mbps"])
         if len(df) == 0:
             continue
+        theoretical_max_mbps = bandwidth_mhz[cell.band] * spectral_efficiency_bps_hz
         max_tput = df["user_dl_tput_mbps"].max()
         assert max_tput <= theoretical_max_mbps * 1.5, \
-            f"Throughput {max_tput:.1f} Mbps exceeds theoretical max {theoretical_max_mbps} Mbps"
+            f"{cell.name} ({cell.band}): throughput {max_tput:.1f} Mbps exceeds " \
+            f"theoretical max {theoretical_max_mbps} Mbps"
 
 
 def test_all_ratios_in_range():
@@ -247,24 +245,29 @@ def test_missing_and_glitch_rates():
 
 
 def test_tdd_more_load_than_fdd():
-    """TDD capacity-layer cells carry more traffic than FDD in same sector"""
+    """TDD capacity-layer cells carry more traffic than FDD in same sector.
+
+    Measured on traffic volume (dl_volume_gb), not PRB utilization: TDD cells
+    have 2x the PRB capacity (B40 vs B20), so similar utilization with more
+    PRBs means proportionally more traffic.
+    """
     sites, all_cells = generate_topology(seed=42)
 
-    fdd_loads = []
-    tdd_loads = []
+    fdd_traffic = []
+    tdd_traffic = []
     for cell in all_cells:
         if not cell.name.startswith("4G_"):
             continue
         df = generate_kpi_series(cell, seed=90)
-        avg_load = df["prb_util_dl"].dropna().mean()
+        traffic = df["dl_volume_gb"].dropna().mean()
         if cell.duplex_mode == "FDD":
-            fdd_loads.append(avg_load)
+            fdd_traffic.append(traffic)
         else:
-            tdd_loads.append(avg_load)
+            tdd_traffic.append(traffic)
 
-    assert len(fdd_loads) > 0 and len(tdd_loads) > 0
-    assert np.mean(tdd_loads) > 1.5 * np.mean(fdd_loads), \
-        f"TDD mean {np.mean(tdd_loads):.1f} not > 1.5x FDD {np.mean(fdd_loads):.1f}"
+    assert len(fdd_traffic) > 0 and len(tdd_traffic) > 0
+    assert np.mean(tdd_traffic) > 1.5 * np.mean(fdd_traffic), \
+        f"TDD traffic {np.mean(tdd_traffic):.1f} GB not > 1.5x FDD {np.mean(fdd_traffic):.1f} GB"
 
 
 def test_prb_utilization_diurnal():
@@ -306,3 +309,92 @@ def test_ul_sinr_decreases_when_noise_increases():
 
     assert params_noisy["noise_floor_mu"] > params_base["noise_floor_mu"]
     assert noisy_sinr < base_sinr, "Higher noise floor should reduce UL SINR"
+
+
+def test_reliability_kpis_healthy():
+    """Healthy baseline reliability KPIs within realistic ranges."""
+    sites, all_cells = generate_topology(seed=42)
+
+    # Collect reliability KPIs across many cells
+    erab_drop = []
+    volte_drop = []
+    volte_cssr = []
+    rrc_setup = []
+    erab_setup = []
+    ho_intra = []
+
+    for cell in all_cells[:40]:
+        if not cell.name.startswith("4G_"):
+            continue
+        df = generate_kpi_series(cell, seed=110)
+        erab_drop.extend(df["erab_drop_rate"].dropna().tolist())
+        volte_drop.extend(df["volte_drop_rate"].dropna().tolist())
+        volte_cssr.extend(df["volte_cssr"].dropna().tolist())
+        rrc_setup.extend(df["rrc_setup_sr"].dropna().tolist())
+        erab_setup.extend(df["erab_setup_sr"].dropna().tolist())
+        ho_intra.extend(df["ho_intra_sr"].dropna().tolist())
+
+    erab_drop = np.array(erab_drop)
+    volte_drop = np.array(volte_drop)
+    volte_cssr = np.array(volte_cssr)
+    rrc_setup = np.array(rrc_setup)
+    erab_setup = np.array(erab_setup)
+    ho_intra = np.array(ho_intra)
+
+    # ERAB drop rate: median ~0.2-0.4%, p95 < 1%
+    assert 0.002 <= np.median(erab_drop) <= 0.004, \
+        f"erab_drop_rate median {np.median(erab_drop)*100:.2f}% not in [0.2, 0.4]%"
+    assert np.percentile(erab_drop, 95) < 0.01, \
+        f"erab_drop_rate p95 {np.percentile(erab_drop, 95)*100:.2f}% >= 1%"
+
+    # VoLTE drop rate: median ~0.2-0.5%, p95 < 1.5%
+    assert 0.002 <= np.median(volte_drop) <= 0.005, \
+        f"volte_drop_rate median {np.median(volte_drop)*100:.2f}% not in [0.2, 0.5]%"
+    assert np.percentile(volte_drop, 95) < 0.015, \
+        f"volte_drop_rate p95 {np.percentile(volte_drop, 95)*100:.2f}% >= 1.5%"
+
+    # VoLTE CSSR: median ~99.5%, p5 > 99%
+    assert np.median(volte_cssr) >= 0.995, \
+        f"volte_cssr median {np.median(volte_cssr)*100:.2f}% < 99.5%"
+    assert np.percentile(volte_cssr, 5) > 0.99, \
+        f"volte_cssr p5 {np.percentile(volte_cssr, 5)*100:.2f}% <= 99%"
+
+    # RRC setup SR: median > 99.5%
+    assert np.median(rrc_setup) >= 0.995, \
+        f"rrc_setup_sr median {np.median(rrc_setup)*100:.2f}% < 99.5%"
+
+    # ERAB setup SR: median > 99.5%
+    assert np.median(erab_setup) >= 0.995, \
+        f"erab_setup_sr median {np.median(erab_setup)*100:.2f}% < 99.5%"
+
+    # HO intra SR: median > 98.5%
+    assert np.median(ho_intra) >= 0.985, \
+        f"ho_intra_sr median {np.median(ho_intra)*100:.2f}% < 98.5%"
+
+
+def test_prb_utilization_busy_hour_distribution():
+    """Busy-hour PRB utilization DL distribution across cells:
+    p10 20-25%, median 40-45%, p90 60-70%, p99 < 85%"""
+    sites, all_cells = generate_topology(seed=42)
+
+    busy_loads = []
+    for cell in all_cells:
+        if not cell.name.startswith("4G_"):
+            continue
+        df = generate_kpi_series(cell, seed=120)
+        clean = df.dropna(subset=["prb_util_dl"])
+        clean["hour"] = clean["ts"].dt.hour
+        busy = clean[clean["hour"].isin([17, 18])]["prb_util_dl"]
+        if len(busy) > 0:
+            busy_loads.append(busy.mean())
+
+    busy_loads = np.array(busy_loads)
+    p10 = np.percentile(busy_loads, 10)
+    p50 = np.percentile(busy_loads, 50)
+    p90 = np.percentile(busy_loads, 90)
+    p99 = np.percentile(busy_loads, 99)
+
+    assert 20 <= p10 <= 25, f"Busy-hour p10 {p10:.1f}% not in [20, 25]%"
+    assert 40 <= p50 <= 45, f"Busy-hour median {p50:.1f}% not in [40, 45]%"
+    assert 60 <= p90 <= 70, f"Busy-hour p90 {p90:.1f}% not in [60, 70]%"
+    assert p99 < 85, f"Busy-hour p99 {p99:.1f}% >= 85%"
