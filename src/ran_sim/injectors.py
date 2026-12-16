@@ -13,6 +13,7 @@ import numpy as np
 from .models import CellConfig
 from .scenarios import (
     CellTarget,
+    Congestion,
     DatasetSpec,
     InterferenceDrift,
     Scenario,
@@ -204,11 +205,30 @@ def _inject_interference_drift(
             })
 
 
+def _inject_congestion(
+    inj: Injections, dataset: DatasetSpec, scenario: Congestion, cells: Sequence[CellConfig]
+) -> None:
+    p = scenario.params
+    targets = _resolve_targets(scenario, cells, _rng(dataset, scenario))
+
+    hours = np.arange(dataset.days * 24)
+    in_hours = (hours % 24 >= p.hours[0]) & (hours % 24 < p.hours[1])
+    env = _envelope(dataset, scenario)[hours // 24]
+    multiplier = 1 + (p.peak_multiplier - 1) * env * in_hours
+
+    for c in targets:
+        _add_hook(inj, c.name, "load_multiplier", multiplier)
+
+    # Severity is the realised peak extra load: +100% or more counts as 1.
+    severity = round(min(1.0, float(multiplier.max()) - 1), 4)
+    inj.ground_truth.append(_record(dataset, scenario, {c.name: severity for c in targets}, {}))
+
+
 def build_injections(spec: ScenarioFile, cells: Sequence[CellConfig]) -> Injections:
     inj = Injections()
     for scenario in spec.scenarios:
         if isinstance(scenario, InterferenceDrift):
             _inject_interference_drift(inj, spec.dataset, scenario, cells)
         else:
-            raise NotImplementedError(scenario.type)
+            _inject_congestion(inj, spec.dataset, scenario, cells)
     return inj

@@ -22,7 +22,8 @@ scenarios:
 
   - id: congestion_01
     type: congestion
-    target: {cells: [4G_cell_12, 4G_cell_47]}
+    # Both cells are loaded enough (~45% PRB in the evening) for extra traffic to congest them.
+    target: {cells: [4G_cell_21, 4G_cell_98]}
     start_day: 25
     params:
       duration_days: 14
