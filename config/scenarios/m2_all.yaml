@@ -1,0 +1,71 @@
+dataset:
+  id: m2_all
+  seed: 42
+  start: 2024-06-03 # a Monday, in duct season
+  days: 42
+  warmup_days: 21
+
+scenarios:
+  - id: duct_01
+    type: interference_drift
+    target: {tech: lte, duplex: TDD, area_type: coastal, min_facing_sea: 0.6, count: 6}
+    start_day: 24
+    params:
+      duration_days: 14
+      ramp_days: 5
+      peak_db: 12
+      heat: [0.7, 1.2]
+      jitter_h: 1
+      inland_decay_km: 8
+      spill: 0.3
+      mitigation_day: 34
+
+  - id: congestion_01
+    type: congestion
+    # Both cells are loaded enough (~45% PRB in the evening) for extra traffic to congest them.
+    target: {cells: [4G_cell_21, 4G_cell_98]}
+    start_day: 25
+    params:
+      duration_days: 14
+      ramp_days: 7
+      peak_multiplier: 1.6
+      hours: [17, 23]
+
+  - id: step_01
+    type: step_change
+    target: {cells: [4G_cell_14]}
+    start_day: 26
+    params: {duration_days: 12, start_hour: 3, tx_power_offset_db: -8}
+
+  # A tilt-induced coverage hole is also a step change.
+  - id: hole_01
+    type: coverage_hole
+    target: {cells: [4G_cell_74]}
+    start_day: 27
+    params:
+      duration_days: 12
+      start_hour: 2
+      extra_downtilt_deg: 6
+      rsrp_loss_db: 10
+      users_lost: 0.3
+      absorbing_neighbors: 3
+      neighbor_load_increase: 0.25
+
+  # 4G_cell_95 is given the PCI of 4G_cell_102.
+  - id: ho_01
+    type: handover_cluster
+    target: {cells: [4G_cell_95]}
+    start_day: 25
+    params: {duration_days: 12, start_hour: 4, failure_rate: 0.35}
+
+  - id: match_01
+    type: stadium_spike
+    target: {cells: [4G_cell_68]}
+    start_day: 26
+    params: {duration_days: 9, event_days: [1, 8], hours: [19, 23], peak_multiplier: 2.2}
+
+  - id: holiday_01
+    type: public_holiday
+    target: {tech: nr, area_type: urban}
+    start_day: 31
+    params: {duration_days: 2, load_factor: 0.6}

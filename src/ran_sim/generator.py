@@ -8,7 +8,7 @@ from pymongo import MongoClient
 from scipy.signal import lfilter
 
 from .handover import handover_class, pair_weights
-from .injectors import build_injections
+from .injectors import Injections, build_injections
 from .models import CellConfig, GeneratorConfig, TopologyConfig
 from .scenarios import ScenarioFile
 from .topology import (
@@ -443,6 +443,39 @@ def _kpi_documents(df: pd.DataFrame, dataset_id: str) -> List[Dict[str, Any]]:
     return docs
 
 
+def _insert_ho_relations(
+    collection: Any,
+    dataset_id: str,
+    seed: int,
+    lte_df: pd.DataFrame,
+    by_name: Mapping[str, CellConfig],
+    injections: Injections,
+) -> int:
+    """Generate and insert the neighbour-relation counters, one cell at a time."""
+    total = 0
+    for name, df in lte_df.groupby(lte_df["meta"].str["cell_name"], sort=False):
+        relations = generate_ho_relations(
+            by_name[name],
+            by_name,
+            df.reset_index(drop=True),
+            (seed + zlib.crc32(name.encode())) % 2**31,
+            hooks=injections.hooks.get(name),
+            pair_failure=injections.ho_pairs.get(name),
+        )
+        docs = [
+            {
+                "ts": ts.to_pydatetime(),
+                "meta": {"dataset_id": dataset_id, "cell_name": name, "neighbor": neighbor},
+                "attempts": int(attempts),
+                "successes": int(successes),
+            }
+            for ts, neighbor, attempts, successes in relations.itertuples(index=False)
+        ]
+        collection.insert_many(docs, ordered=False)
+        total += len(docs)
+    return total
+
+
 def generate_dataset(
     spec: ScenarioFile, mongo_client: MongoClient, database: str = "ran"
 ) -> Dict[str, Any]:
@@ -465,14 +498,14 @@ def generate_dataset(
         return {"dataset_id": dataset_id, "status": "exists"}
 
     existing = set(db.list_collection_names())
-    for name in ("kpis_lte", "kpis_nr"):
+    for name in ("kpis_lte", "kpis_nr", "ho_relations_lte"):
         if name not in existing:
             db.create_collection(
                 name, timeseries={"timeField": "ts", "metaField": "meta", "granularity": "hours"}
             )
 
     # No dataset record, so anything stored under this id is left over from a failed run.
-    for name in ("kpis_lte", "kpis_nr"):
+    for name in ("kpis_lte", "kpis_nr", "ho_relations_lte"):
         db[name].delete_many({"meta.dataset_id": dataset_id})
     for name in ("cells_lte", "cells_nr", "ground_truth", "change_log"):
         db[name].delete_many({"dataset_id": dataset_id})
@@ -505,6 +538,11 @@ def generate_dataset(
         db[f"kpis_{tech}"].insert_many(kpi_docs, ordered=False)
         counts[f"{tech}_cells"] = len(cells)
         doc_counts[tech] = len(kpi_docs)
+
+    _insert_ho_relations(
+        db.ho_relations_lte, dataset_id, seed, kpis_lte_df,
+        {c.name: c for c in all_cells}, injections,
+    )
 
     # Copies, because insert_many adds an _id to the dicts it is given.
     if injections.ground_truth:

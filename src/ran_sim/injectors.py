@@ -89,7 +89,7 @@ def _resolve_targets(
     return [eligible[i] for i in picked]
 
 
-def _envelope(dataset: DatasetSpec, scenario: Scenario) -> np.ndarray:
+def _envelope(dataset: DatasetSpec, scenario: InterferenceDrift | Congestion) -> np.ndarray:
     """Per-day factor: 0 outside the window, linear ramp to 1 over ramp_days inside it."""
     p = scenario.params
     env = np.zeros(dataset.days)
@@ -356,13 +356,13 @@ def _inject_handover_cluster(
     sources = sorted(c.name for c in listing if other.name in c.neighbors)
 
     failure = _step(dataset, scenario, p.failure_rate, 0.0)
-    for source in sources:
+    for source_name in sources:
         pairs = {n: failure.copy() for n in pair_names}
-        existing = inj.ho_pairs.setdefault(source, {})
+        existing = inj.ho_pairs.setdefault(source_name, {})
         for n, values in pairs.items():
             existing[n] = existing.get(n, 0) + values
-        for hook, values in class_failures(by_name[source], by_name, pairs).items():
-            _add_hook(inj, source, hook, values)
+        for hook, values in class_failures(by_name[source_name], by_name, pairs).items():
+            _add_hook(inj, source_name, hook, values)
     if p.logged:
         _log_change(inj, dataset, scenario, changed.name, "pci", changed.pci, other.pci)
 

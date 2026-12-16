@@ -35,7 +35,7 @@ def test_generator_smoke(mongo_client):
     ]
     try:
         result = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=300,
+            cmd, capture_output=True, text=True, timeout=600,
             env={**os.environ, "MONGO_URI": MONGO_URI},
         )
         assert result.returncode == 0, f"Generator failed: {result.stderr}"
@@ -55,6 +55,13 @@ def test_generator_smoke(mongo_client):
         kinds = {c["name"]: c["type"] for c in db.list_collections()}
         assert kinds["kpis_lte"] == "timeseries"
         assert kinds["kpis_nr"] == "timeseries"
+        assert kinds["ho_relations_lte"] == "timeseries"
+        relations = db.ho_relations_lte
+        assert len(relations.distinct("meta.cell_name")) == 200
+        sample = relations.find_one({"attempts": {"$gte": 0}})
+        assert set(sample["meta"]) == {"dataset_id", "cell_name", "neighbor"}
+        assert {"ts", "attempts", "successes"} <= set(sample)
+        assert relations.count_documents({}) > 1_500_000
 
         ours = {"dataset_id": dataset_id}
         assert db.cells_lte.count_documents(ours) == 200
@@ -75,7 +82,7 @@ def _generate(scenario, database):
     return subprocess.run(
         [sys.executable, "-m", "ran_sim", "generate",
          "--scenario", str(scenario), "--database", database],
-        capture_output=True, text=True, timeout=300,
+        capture_output=True, text=True, timeout=600,
         env={**os.environ, "MONGO_URI": MONGO_URI},
     )
 
@@ -133,6 +140,13 @@ def test_scenario_run_writes_records_and_is_reproducible(mongo_client, tmp_path)
             return list(database.kpis_lte.find(query, {"_id": False}).sort("ts"))
 
         assert series(db) == series(other)
+
+        def relations(database):
+            query = {"meta.cell_name": cell}
+            order = [("meta.neighbor", 1), ("ts", 1)]
+            return list(database.ho_relations_lte.find(query, {"_id": False}).sort(order))
+
+        assert relations(db) and relations(db) == relations(other)
     finally:
         mongo_client.drop_database(first)
         mongo_client.drop_database(second)

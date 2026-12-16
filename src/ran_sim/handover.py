@@ -31,7 +31,7 @@ def class_failures(
         ]
         hit = [(n, w) for n, w in members if n in pair_failure]
         if hit:
-            out[f"ho_{cls}_failure"] = sum(w * pair_failure[n] for n, w in hit) / sum(
-                w for _, w in members
+            out[f"ho_{cls}_failure"] = np.asarray(
+                sum(w * pair_failure[n] for n, w in hit) / sum(w for _, w in members)
             )
     return out
