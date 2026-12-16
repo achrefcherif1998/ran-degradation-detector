@@ -1,0 +1,45 @@
+# Baseline and deviation layer (Milestone 3).
+history_days: 21      # most recent unflagged days used for median and MAD
+min_history_days: 14  # no score until this many days of data precede the hour
+pool_hours: 2         # MAD pools residuals from +-2 hours of the scored hour, both day types
+
+# direction: which way is worse. Deviations are signed so that positive = worse.
+#   up: an increase is worse, down: a decrease is worse,
+#   neutral: no inherent direction; the raw sign is kept and the KPI is left out of worse-rates.
+# mad_floor: lower bound on the MAD, in the KPI's own unit.
+kpis:
+  # radio
+  rsrp_avg:            {direction: down,    mad_floor: 0.35}
+  ss_rsrp_avg:         {direction: down,    mad_floor: 0.35}
+  sinr_dl_avg:         {direction: down,    mad_floor: 0.35}
+  sinr_ul_pusch:       {direction: down,    mad_floor: 0.35}
+  ul_interference_dbm: {direction: up,      mad_floor: 0.35}
+  cqi_avg:             {direction: down,    mad_floor: 0.15}
+  ul_mcs_avg:          {direction: down,    mad_floor: 0.35}
+  ul_bler:             {direction: up,      mad_floor: 0.0001}
+  ue_tx_power_avg_dbm: {direction: up,      mad_floor: 0.7}
+  # load
+  prb_util_dl:         {direction: up,      mad_floor: 1.35}
+  prb_util_ul:         {direction: up,      mad_floor: 1.0}
+  rrc_users_avg:       {direction: neutral, mad_floor: 1.5}
+  rrc_users_max:       {direction: neutral, mad_floor: 1.5}
+  dl_volume_gb:        {direction: neutral, mad_floor: 0.2}
+  ul_volume_gb:        {direction: neutral, mad_floor: 0.05}
+  # throughput
+  user_dl_tput_mbps:   {direction: down,    mad_floor: 0.7}
+  user_ul_tput_mbps:   {direction: down,    mad_floor: 0.3}
+  # accessibility and retainability (ratios, 0-1)
+  rrc_setup_sr:        {direction: down,    mad_floor: 0.0007}
+  erab_setup_sr:       {direction: down,    mad_floor: 0.0007}
+  erab_drop_rate:      {direction: up,      mad_floor: 0.0007}
+  sgnb_addition_sr:    {direction: down,    mad_floor: 0.001}
+  scg_drop_rate:       {direction: up,      mad_floor: 0.0001}
+  # mobility
+  ho_intra_sr:         {direction: down,    mad_floor: 0.0013}
+  ho_inter_sr:         {direction: down,    mad_floor: 0.0013}
+  ho_attempts:         {direction: neutral, mad_floor: 3.0}
+  # VoLTE
+  volte_traffic_erl:   {direction: neutral, mad_floor: 1.0}
+  volte_cssr:          {direction: down,    mad_floor: 0.0007}
+  volte_drop_rate:     {direction: up,      mad_floor: 0.0007}
+  srvcc_ratio:         {direction: up,      mad_floor: 0.005}
