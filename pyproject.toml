@@ -4,9 +4,10 @@ version = "0.1.0"
 description = "Synthetic 4G/5G cell KPI generator with rules-based degradation detection"
 requires-python = ">=3.11"
 dependencies = [
-    "numpy",
-    "pandas",
-    "scipy",
+    # numpy, pandas and scipy are pinned so CI, Docker and local runs compute the same numbers.
+    "numpy==2.4.6",
+    "pandas==3.1.2",
+    "scipy==1.17.1",
     "statsmodels",
     "scikit-learn",
     "pydantic>=2.12",

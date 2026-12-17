@@ -80,7 +80,7 @@ def test_windows_end_every_6_hours_from_day_24_to_day_42() -> None:
     assert len(ends) == 73
     assert ends[0] == START + pd.Timedelta(days=24)
     assert ends[-1] == START + pd.Timedelta(days=42)
-    assert set(np.diff(ends) / np.timedelta64(1, "h")) == {6.0}
+    assert (pd.Series(ends).diff().dropna() == pd.Timedelta(hours=6)).all()
 
 
 def test_one_row_per_cell_and_window(inputs: Inputs) -> None:
