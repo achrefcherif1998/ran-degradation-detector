@@ -28,7 +28,7 @@ services:
         condition: service_healthy
     environment:
       - MONGO_URI=mongodb://root:example@mongo:27017/ran?authSource=admin
-    command: ["python", "-m", "ran_sim", "generate", "--scenario", "config/scenarios/m4_mixed.yaml"]
+    command: ["sh", "-c", "python -m ran_sim generate --scenario config/scenarios/m4_mixed.yaml && python -m ran_sim generate --scenario config/scenarios/m5b_nr.yaml"]
 
   detector:
     build:
@@ -41,16 +41,18 @@ services:
         condition: service_completed_successfully
     environment:
       - MONGO_URI=mongodb://root:example@mongo:27017/ran?authSource=admin
-    command: ["python", "-m", "ran_detect", "run", "--dataset", "m4_mixed"]
+    command: ["sh", "-c", "python -m ran_detect run --dataset m4_mixed && python -m ran_detect run --dataset m5b_nr"]
 
-  # api and dashboard are implemented in Milestone 6.
-
+  # The dashboard arrives later in Milestone 6.
   api:
-    profiles: [later]
-    build: ./src/ran_api
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
     depends_on:
       mongo:
         condition: service_healthy
+      detector:
+        condition: service_completed_successfully
     ports:
       - "8000:8000"
     environment:
