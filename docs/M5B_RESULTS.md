@@ -40,4 +40,4 @@ seeds 101-110.
   (5/30, 17% of that kind). The overall mark (8.8%) passes on the pooled count.
 - `rules_v1` is clearly worse on handover typing (0.63 against 1.00) and NR coverage-hole typing
   (0.82 against 1.00), as the diagnosis said.
-- Severity correlates weakly with injected severity (Spearman 0.17), as in Milestone 5.
+- Severity correlates weakly with injected severity (Spearman 0.17).
