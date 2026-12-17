@@ -18,6 +18,7 @@ dependencies = [
     "uvicorn",
     "streamlit",
     "plotly",
+    "httpx",
 ]
 
 [project.optional-dependencies]
@@ -50,5 +51,5 @@ markers = []
 addopts = ["-v", "--tb=short"]
 
 [[tool.mypy.overrides]]
-module = ["pandas", "pandas.*", "scipy", "scipy.*", "yaml"]
+module = ["pandas", "pandas.*", "scipy", "scipy.*", "yaml", "plotly", "plotly.*"]
 ignore_missing_imports = true

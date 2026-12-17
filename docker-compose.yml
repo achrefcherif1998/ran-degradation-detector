@@ -43,7 +43,18 @@ services:
       - MONGO_URI=mongodb://root:example@mongo:27017/ran?authSource=admin
     command: ["sh", "-c", "python -m ran_detect run --dataset m4_mixed && python -m ran_detect run --dataset m5b_nr"]
 
-  # The dashboard arrives later in Milestone 6.
+  # Loads the evaluation runs that `python -m ran_eval.publish` verified against docs/m5b/*.json.
+  eval-seed:
+    build:
+      context: .
+      dockerfile: docker/generator.Dockerfile
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      - MONGO_URI=mongodb://root:example@mongo:27017/ran?authSource=admin
+    command: ["python", "-m", "ran_eval.publish", "--load", "docs/m5b/eval_published.json"]
+
   api:
     build:
       context: .
@@ -53,14 +64,17 @@ services:
         condition: service_healthy
       detector:
         condition: service_completed_successfully
+      eval-seed:
+        condition: service_completed_successfully
     ports:
       - "8000:8000"
     environment:
       - MONGO_URI=mongodb://root:example@mongo:27017/ran?authSource=admin
 
   dashboard:
-    profiles: [later]
-    build: ./dashboard
+    build:
+      context: .
+      dockerfile: docker/dashboard.Dockerfile
     depends_on:
       api:
         condition: service_healthy
