@@ -61,12 +61,12 @@ def scores_figure(scores: Mapping[str, float]) -> go.Figure:
 
 def pair_figure(kpi: str, ts: Sequence[str], parts: Sequence[Tuple[str, Sequence[Optional[float]],
                 Optional[Mapping[str, Sequence[Optional[float]]]], Sequence[Mapping[str, Any]]]]) -> go.Figure:
-    fig = make_subplots(rows=len(parts), cols=1, shared_xaxes=True, vertical_spacing=0.06,
+    fig = make_subplots(rows=len(parts), cols=1, shared_xaxes=True, vertical_spacing=0.14,
                         subplot_titles=[f"{name}: {kpi}" for name, *_ in parts])
     for i, (name, values, band, windows) in enumerate(parts, 1):
         add_spans(fig, windows, row=i)
         add_series(fig, ts, values, band, name, row=i)
-    fig.update_layout(height=170 * len(parts) + 60, margin={"l": 10, "r": 10, "t": 40, "b": 10}, showlegend=False)
+    fig.update_layout(height=200 * len(parts) + 60, margin={"l": 10, "r": 10, "t": 40, "b": 10}, showlegend=False)
     return fig
 
 

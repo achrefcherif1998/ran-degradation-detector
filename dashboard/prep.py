@@ -139,13 +139,19 @@ def calibration_points(calibration: Mapping[str, Any]) -> List[Tuple[float, floa
     return [(b["mean_score"], b["observed"], b["n"]) for b in calibration["bins"] if b["n"]]
 
 
+def headline(item: Mapping[str, Any]) -> str:
+    """The evidence line of the top type, so the table does not show another type's reasons."""
+    own = [line for line in item["evidence"] if line.startswith(f"{item['top_type']}:")]
+    return (own or item["evidence"] or [""])[0]
+
+
 def worklist_rows(items: Sequence[Mapping[str, Any]], truth: Optional[Set[str]] = None) -> List[Dict[str, Any]]:
     rows = []
     for i in items:
         row = {
             "rank": i["rank"], "tech": i["tech"].upper(), "cell": i["cell_name"], "severity": round(i["severity"], 3),
             "type": i["top_type"], "score": round(i["top_score"], 2),
-            "evidence": i["evidence"][0] if i["evidence"] else "",
+            "evidence": headline(i),
             "also affects": ", ".join(i["also_affects"]),
         }
         if i.get("held_back"):

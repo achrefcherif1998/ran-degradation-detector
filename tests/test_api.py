@@ -280,6 +280,10 @@ class TestKpis:
         windows = get(api, "/kpis/lte/4G_a", kpis="prb_util_dl")["alert_windows"]
         assert [w["status"] for w in windows] == ["typed", "typed"]
 
+    def test_alert_windows_stop_at_the_requested_end(self, api):
+        windows = get(api, "/kpis/lte/4G_a", kpis="prb_util_dl", end=(E1 + timedelta(hours=1)).isoformat())["alert_windows"]
+        assert [w["end"][:13] for w in windows] == [E1.isoformat()[:13]]
+
     def test_unknown_kpi_is_422(self, api):
         assert api.get("/kpis/lte/4G_a", params={"dataset_id": DS, "kpis": "nope"}).status_code == 422
 

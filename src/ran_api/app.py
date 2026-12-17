@@ -127,7 +127,8 @@ def create_app(get_db: Callable[[], Any] = default_db) -> FastAPI:
             {"start": d["window"]["start"], "end": d["window"]["end"], "status": d["status"],
              "severity": d["severity"], "hidden": d["hidden"]}
             for d in db.detections.find(
-                {"dataset_id": dataset_id, "scorer": scorer, "cell_name": cell}
+                {"dataset_id": dataset_id, "scorer": scorer, "cell_name": cell,
+                 **({"window.end": {"$lte": datetime.fromisoformat(end)}} if end else {})}
             ).sort("window.end", 1)
         ]
         return {"ts": ts, "series": series, "baseline": baseline, "alert_windows": windows}

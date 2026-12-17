@@ -113,5 +113,12 @@ def test_worklist_rows_mark_synthetic_truth_only_when_asked() -> None:
     assert prep.worklist_rows([{**item, "held_back": "watch"}])[0]["state"] == "watch"
 
 
+def test_the_table_shows_the_evidence_of_the_top_type() -> None:
+    item = {"top_type": "step_change", "evidence": ["coverage_hole: RSRP", "step_change: sharp"]}
+    assert prep.headline(item) == "step_change: sharp"
+    assert prep.headline({"top_type": "x", "evidence": ["a: b"]}) == "a: b"
+    assert prep.headline({"top_type": "x", "evidence": []}) == ""
+
+
 def test_share_rounds_half_up() -> None:
     assert prep.share(0.475) == "0.48" and prep.share(0.6375) == "0.64" and prep.share(0.868, 3) == "0.868"
