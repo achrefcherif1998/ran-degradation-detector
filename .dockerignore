@@ -4,3 +4,5 @@
 !config
 **/__pycache__
 **/*.egg-info
+!dashboard
+!docs/m5b/eval_published.json

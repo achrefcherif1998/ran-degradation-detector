@@ -259,20 +259,6 @@ def create_app(get_db: Callable[[], Any] = default_db) -> FastAPI:
         """`end` is the window end the flags are read at, and where the series stop."""
         db = dataset_db(dataset_id)
         tech, cell = find_cell(db, dataset_id, cell_name)
-        partner: Optional[Dict[str, Any]] = None
-        relation: Optional[str] = None
-        if tech == "nr" and cell.get("anchor_lte_cell"):
-            partner = db.cells_lte.find_one({"dataset_id": dataset_id, "cell_name": cell["anchor_lte_cell"]})
-            relation = "anchor"
-        elif tech == "lte":
-            partner = db.cells_nr.find_one({"dataset_id": dataset_id, "anchor_lte_cell": cell_name})
-            relation = "anchor"
-            if partner is None:
-                partner = db.cells_nr.find_one({"dataset_id": dataset_id, "site_name": cell["site_name"]},
-                                               sort=[("cell_name", 1)])
-                relation = "same_site"
-        if partner is None:
-            relation = None
         names = kpi_names(kpis)
         when = at_end(end, db, dataset_id, scorer)
 
@@ -281,6 +267,18 @@ def create_app(get_db: Callable[[], Any] = default_db) -> FastAPI:
                                         "window.end": when})
             return bool(d and d["status"] == "typed" and not d["hidden"])
 
+        # The partner is the other-technology cell on the same site. The anchor comes first; a same-site
+        # cell that is on the worklist wins over an anchor that is not (a co-sited duct hits a sibling cell).
+        other = "lte" if tech == "nr" else "nr"
+        sibling = db[f"cells_{other}"].find({"dataset_id": dataset_id, "site_name": cell["site_name"]}).sort("cell_name", 1)
+        anchors = (
+            [cell["anchor_lte_cell"]] if tech == "nr" and cell.get("anchor_lte_cell")
+            else [d["cell_name"] for d in db.cells_nr.find({"dataset_id": dataset_id, "anchor_lte_cell": cell_name})]
+        )
+        candidates = anchors + [d["cell_name"] for d in sibling if d["cell_name"] not in anchors]
+        chosen = next((n for n in candidates if listed(n)), candidates[0] if candidates else None)
+        partner = db[f"cells_{other}"].find_one({"dataset_id": dataset_id, "cell_name": chosen}) if chosen else None
+        relation = None if partner is None else "anchor" if chosen in anchors else "same_site"
         cells_out = [(cell_name, tech)] + ([(partner["cell_name"], "nr" if tech == "lte" else "lte")] if partner else [])
         parts = {n: series_of(db, dataset_id, t, n, names, start, end, scorer) for n, t in cells_out}
         first = parts[cell_name]

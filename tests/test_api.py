@@ -303,6 +303,17 @@ class TestCorrelation:
         body = get(api, "/correlation/4G_b")
         assert body["partner"] == "5G_a" and body["relation"] == "same_site"
 
+    def test_a_listed_sibling_wins_over_an_anchor_that_is_not_listed(self, api, db):
+        db.cells_lte.insert_one(cell("4G_d", "S2", "lte"))
+        db.detections.insert_one(detection("4G_d", "lte", E1, 0.6))
+        try:
+            body = get(api, "/correlation/5G_c", end=E1.isoformat())  # anchor 4G_c is only on watch
+            assert body["partner"] == "4G_d" and body["relation"] == "same_site"
+            assert body["both_on_worklist"] is False  # 5G_c itself is only pending
+        finally:
+            db.cells_lte.delete_one({"cell_name": "4G_d"})
+            db.detections.delete_one({"cell_name": "4G_d"})
+
     def test_series_are_on_one_time_axis(self, api):
         body = get(api, "/correlation/4G_a", kpis="ul_interference_dbm,prb_util_dl")
         assert len(body["ts"]) == 240
