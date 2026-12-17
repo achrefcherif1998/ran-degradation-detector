@@ -110,6 +110,13 @@ SPEC sections 7-9 are copied from the original `AGENT_PROMPT.md`; the only edits
   - Milestone 6 changes no rule, feature or threshold. Its detector-job additions must leave `detections` unchanged, which a test checks.
 - **Seed 109 has seven coverage holes, not eight.** `m4_mixed` could not place the eighth on that topology without sharing cells, which stopped the first validation attempt before any metric. `coverage_hole` in `m4_mixed.yaml` now places as many as fit (`allow_fewer`). Validation therefore has 79 coverage-hole events, not 80. Every seed where all eight fit resolves as before.
 
+- **Milestone 6 choices.**
+  - The detector job stores its rolling baseline in `baselines`; a test compares every column of the feature table, the scored table and the detection documents with and without it.
+  - Evaluation data is published by `ran_eval.publish` and checked against `tune.json` and `validate.json` before it is written; Compose loads the verified file.
+  - Seeds 11-20 are not in the dashboard: Milestone 5 stored aggregates only, and per-event data would mean scoring those seeds again.
+  - Calibration (new, descriptive) has no mark.
+  - Correlation pairs a cell with a same-site cell on the worklist in preference to its anchor, because a co-sited duct hits a sibling cell.
+
 ## Assumptions
 - MongoDB available in CI as a service container, and locally through Docker Compose
 - 42-day dataset ~201,600 LTE docs + 80,640 NR docs fits memory

@@ -28,7 +28,8 @@ def render(ctx: Context) -> None:
     rows = prep.marks_rows(run)
     st.dataframe(pd.DataFrame(rows).style.apply(
         lambda r: ["background-color: #f8d7da" if r["result"] == "MISS" else "" for _ in r], axis=1),
-        hide_index=True, width="stretch", height=420)
+        hide_index=True, width="stretch", height=36 * (len(rows) + 1) + 4,
+        column_config={"value": st.column_config.NumberColumn(format="%.3f")})
     left, right = st.columns(2)
     with left:
         kinds, columns, z = prep.confusion_matrix(run)

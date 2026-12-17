@@ -113,9 +113,10 @@ def confusion_figure(kinds: Sequence[str], columns: Sequence[str], z: Sequence[S
 
 
 def calibration_figure(points: Sequence[Tuple[float, float, int]]) -> go.Figure:
+    biggest = max((p[2] for p in points), default=1)
     fig = go.Figure(go.Scatter(x=[0, 1], y=[0, 1], mode="lines", line={"dash": "dot", "color": "grey"}, name="perfect"))
     fig.add_trace(go.Scatter(x=[p[0] for p in points], y=[p[1] for p in points], mode="lines+markers",
-                             marker={"size": [6 + 2 * math.sqrt(p[2]) for p in points]}, name="worklist alerts",
+                             marker={"size": [6 + 22 * math.sqrt(p[2] / biggest) for p in points]}, name="worklist alerts",
                              text=[f"n={p[2]}" for p in points]))
     fig.update_layout(height=340, margin={"l": 10, "r": 10, "t": 30, "b": 10}, xaxis={"title": "mean match score", "range": [0, 1]},
                       yaxis={"title": "share on an event of that type", "range": [0, 1]})
@@ -149,9 +150,9 @@ def drift_events_figure(events: Sequence[Mapping[str, Any]]) -> go.Figure:
             text=[f"{e['scenario_id']} (seed {e['seed']})" for e in rows]))
     for x, label in zip(prep.MARK_DB, ("2 dB: detection mark", "4 dB: typing mark"), strict=True):
         fig.add_vline(x=x, line_dash="dot", annotation_text=label, annotation_position="top")
-    fig.update_layout(height=380, xaxis={"title": "effective dB", "type": "log"},
-                      yaxis={"title": "hours from onset to the first worklist alert (−12: not detected)"},
-                      margin={"l": 10, "r": 10, "t": 30, "b": 10}, title="Every drift event")
+    fig.update_layout(height=380, xaxis={"title": "effective dB (log scale)", "type": "log", "range": [-2.2, 1.6]},
+                      yaxis={"title": "hours to first alert (−12: none)"},
+                      margin={"l": 10, "r": 10, "t": 50, "b": 10}, title="Every drift event")
     return fig
 
 

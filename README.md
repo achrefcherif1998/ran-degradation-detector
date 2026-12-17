@@ -5,11 +5,12 @@ Synthetic 4G/5G cell KPI generator with rules-based degradation detection.
 ## Quick Start
 
 ```bash
-# Start MongoDB, generate a 42-day dataset with 40 injected events and run the detector on it
+# Start MongoDB, generate two 42-day datasets (m4_mixed and m5b_nr, seed 1), score them, load the
+# published evaluation runs, and start the API (http://localhost:8000/docs) and dashboard
 docker compose up --build
 ```
 
-The API and dashboard arrive in Milestone 6; until then their Compose services are behind the `later` profile.
+Open the dashboard at <http://localhost:8501>. See [API and dashboard](#api-and-dashboard).
 
 To run the generator outside Docker (MongoDB from Compose on localhost:27017):
 
@@ -216,6 +217,45 @@ Read the three misses and the thin margins together:
 
 The other marks (time to worklist per type, precision@10, stadiums, holidays, placebo, routine PCI conflicts) pass; the full table with intervals is in `validate.json`. The three misses are discussed in [`docs/M5B_RESULTS.md`](docs/M5B_RESULTS.md).
 
+## API and dashboard
+
+`ran_api` (FastAPI, port 8000) reads MongoDB and writes nothing. `dashboard/` (Streamlit and Plotly, port 8501) reads **only through the API**; it has no database access, and a test checks that it imports none. Both are started by `docker compose up`.
+
+| Endpoint | Returns |
+|---|---|
+| `GET /datasets`, `/cells/{tech}`, `/detections`, `/worklist` | datasets with their seed-range status; cells with latest severity; alerts; the worklist at a window end with counts of what it holds back |
+| `GET /kpis/{tech}/{cell}`, `/correlation/{cell}`, `/changes/{cell}` | KPI series with the stored baseline band and alert windows; a cell next to its same-site other-technology cell; `change_log` entries |
+| `GET /ground_truth` | injected events, labelled synthetic; the only endpoint that serves them |
+| `GET /eval/ranges`, `/eval/runs`, `/eval/runs/{id}`, `/eval/events`, `/eval/limitations` | evaluation runs, each with its seed range and status; per-event outcomes; the drift limitation |
+
+The detector job stores the baseline it scored against in `baselines`, so the band drawn is the one used. Evaluation runs are published by `python -m ran_eval.publish`, which re-scores the cached 5b runs and stops if any number differs from `docs/m5b/tune.json` or `validate.json`; all four runs (`rules_v1` and `rules_v2`, seeds 1-10 and 101-110) reproduce. The verified runs are in `docs/m5b/eval_published.json`, which Compose loads.
+
+| Page | What it shows |
+|---|---|
+| Worklist | Ranked cells, with a banner counting alerts held back (cause pending, watch, hidden) so the list is never silently shorter than the alerts |
+| 4G, 5G | Cell table; KPI series with baseline band and alert windows shaded; the five match scores; evidence; parameter changes. The 5G tab defaults to the NR KPIs |
+| Correlation | A cell and its same-site other-technology cell on one time axis, flagged when both are on the worklist |
+| Map | Cells coloured by severity on OpenStreetMap tiles, or a plain latitude/longitude plot offline |
+| Evaluation | Marks for the chosen run with passes and misses, confusion matrix, delay distribution, calibration |
+| Drift vs effective dB | Detection and typing rate by effective dB with intervals, every drift event, and the all-event numbers next to the marked subsets |
+
+Things to know when reading the dashboard:
+
+- **Seed ranges.** Every evaluation view states its range and status, from `/eval/ranges`: 1-10 tuning (in-sample), 101-110 validation (spent), 1001-1030 locked until Milestone 7. The dashboard datasets are seed 1, so they are in-sample too.
+- **The drift limitation** (0.64 detected and 0.48 typed over all drift events; 0.868 from 2 dB and 0.875 typed from 4 dB) is shown on the Worklist, Evaluation and Drift pages. The text comes from `/eval/limitations`.
+- **Ground truth** is off by default and appears only behind the sidebar overlay, labelled synthetic.
+- **Calibration** is descriptive. No pass mark refers to it, and the match score is not a probability.
+- The drift page uses the Milestone 5b runs only (seeds 1-10 and 101-110). Milestone 5's seeds 11-20 are not in it.
+
+Screenshots, from the Compose stack (`m5b_nr`, window end 2024-07-06; the evaluation pages use `m4_mixed`):
+
+| | |
+|---|---|
+| [Worklist](docs/dashboard/1_worklist.png) | [4G](docs/dashboard/2_4g.png) |
+| [5G, NR duct with the synthetic overlay on](docs/dashboard/3_5g_nr.png) | [Correlation, a co-sited duct (5G_cell_53 and 4G_cell_139)](docs/dashboard/4_correlation_cosited_duct.png) |
+| [Map](docs/dashboard/5_map.png) | [Evaluation](docs/dashboard/6_evaluation.png) |
+| [Drift against effective dB](docs/dashboard/7_drift.png) | |
+
 ## Development
 
 ```bash
@@ -243,6 +283,7 @@ Milestone 3: Baseline and deviations ✅
 Milestone 4: Feature extraction (two pre-registered pass marks missed, replacements confirmed on seeds 6-10, see above)
 Milestone 5: Rules and severity (17 of 22 pre-registered pass marks, see above)
 Milestone 5b: `rules_v2`, NR faults, cross-technology checks (38 of 41 pre-registered pass marks, see above)
+Milestone 6: API and dashboard (no rule, feature or threshold changed; see above)
 
 ## Roadmap
 
