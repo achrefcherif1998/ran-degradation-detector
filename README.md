@@ -5,7 +5,7 @@ Synthetic 4G/5G cell KPI generator with rules-based degradation detection.
 ## Quick Start
 
 ```bash
-# Start MongoDB and generate a healthy 42-day dataset (~282k hourly KPI documents)
+# Start MongoDB, generate a 42-day dataset with 40 injected events and run the detector on it
 docker compose up --build
 ```
 
@@ -128,6 +128,51 @@ Looking at seeds 1-5 after the two misses suggested `dev_evening` and two new fe
 
 None of the three is usable 6 hours after onset. The placebo check missed on these seeds: 10 of 12 pair-windows were at or under the limit, with both misses in step vs gradual (see the end of the notebook).
 
+## Rules detector
+
+Every 6 hours the detector scores each cell's feature row against five fault types with the rules in [`config/rules_v1.yaml`](config/rules_v1.yaml). Each type gets an independent match score in [0, 1] with evidence strings generated from the items that fired. An alert younger than about 24 hours is `cause_pending` and gets no type, and an alert that looks like a stadium event or a holiday is hidden. Severity (magnitude x persistence x traffic weight) orders the worklist.
+
+```bash
+python -m ran_sim generate --scenario config/scenarios/m4_mixed.yaml
+python -m ran_detect run --dataset m4_mixed
+# or both, in Docker: docker compose up --build
+```
+
+Results go to the `detections` collection, one document per cell and window end, including `also_affects`. The detector does not read `ground_truth`, and rerunning it replaces the dataset's detections.
+
+### Results
+
+Pass marks and metric definitions were [committed before tuning](docs/M5_PROTOCOL.md). Rules were tuned on seeds 1-10, frozen, and run once on seeds 11-20 (400 events). **17 of 22 marks pass.**
+
+| | Mark | Seeds 1-10 (tuning) | Seeds 11-20 (validation) | Result |
+|---|---|---|---|---|
+| `step_change` detected | >= 0.90 | 1.00 | 0.99 | pass |
+| `step_change` typed | >= 0.75 | 0.80 | 0.76 | pass |
+| `step_change` median delay | <= 24h | 28h | 30h | **miss** |
+| `coverage_hole` detected | >= 0.95 | 1.00 | 1.00 | pass |
+| `coverage_hole` typed | >= 0.80 | 0.85 | 0.85 | pass |
+| `coverage_hole` median delay | <= 24h | 14.5h | 16h | pass |
+| `handover_cluster` detected | >= 0.85 | 1.00 | 1.00 | pass |
+| `handover_cluster` typed | >= 0.80 | 0.68 | 0.64 | **miss** |
+| `handover_cluster` median delay | <= 24h | 9h | 9h | pass |
+| `interference_drift` detected | >= 0.90 | 0.81 | 0.73 | **miss** |
+| `interference_drift` typed | >= 0.80 | 0.53 | 0.55 | **miss** |
+| `interference_drift` median delay | <= 96h | 91h | 78h | pass |
+| `congestion` detected | >= 0.90 | 1.00 | 1.00 | pass |
+| `congestion` typed | >= 0.80 | 0.91 | 0.93 | pass |
+| `congestion` median delay | <= 96h | 75h | 55.5h | pass |
+| Episode precision | >= 0.80 | 0.88 | 0.87 | pass |
+| False episodes per 100 cells per week | <= 2.0 | 1.78 | 1.85 | pass |
+| precision@10 | >= 0.80 | 0.99 | 0.99 | pass |
+| Stadium events kept off the worklist | >= 0.90 | 1.00 | 1.00 | pass |
+| Cells put on the worklist by a public holiday | <= 1% | 0.40% | 0.34% | pass |
+| Date-matched placebo, statistics outside their band | <= 1 | 2 | 1 | pass |
+| False episodes per 100 cells per week, healthy-only datasets (seeds 1-10) | <= 1.0 | | 1.92 | **miss** |
+
+The false-alarm rate barely depends on how many faults there are, so precision does: with 5 events per dataset instead of 40, the same rules give 2.17 false episodes per 100 cells per week and an episode precision of 0.38.
+
+[`notebooks/06_rules_detector.ipynb`](notebooks/06_rules_detector.ipynb) has intervals, the multi-label confusion matrix, time to typed, results by event age, and LTE and NR false alarms separately. NR faults come in [Milestone 5b](docs/M5B_PLAN.md).
+
 ## Development
 
 ```bash
@@ -153,10 +198,11 @@ Milestone 1: Topology and baseline generator ✅
 Milestone 2: Injectors and ground truth ✅
 Milestone 3: Baseline and deviations ✅
 Milestone 4: Feature extraction (two pre-registered pass marks missed, replacements confirmed on seeds 6-10, see above)
+Milestone 5: Rules and severity (17 of 22 pre-registered pass marks, see above)
 
 ## Roadmap
 
-- Milestone 5: Rules and severity
+- Milestone 5b: NR faults and cross-technology checks
 - Milestone 6: API and dashboard
 - Milestone 7: Batch evaluation
 - Milestone 8: ML comparison and polish
