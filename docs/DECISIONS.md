@@ -93,6 +93,16 @@ SPEC sections 7-9 are copied from the original `AGENT_PROMPT.md`; the only edits
   | Stadium | users x3 for 3-5 hours, one-off | configurable `event_days`, `hours`, `peak_multiplier` |
   | Public holiday | one day, all cells, `factor` | `duration_days` and `load_factor`; one entry per technology, so all cells takes two entries |
 
+- **Milestone 5b: what changed from the plan while tuning on seeds 1-10** (`docs/M5B_PROTOCOL.md`).
+  - *Holiday clause.* The plan keyed it on a 16h run of bad hours. A holiday gives runs of 12-17h, so that either leaked holiday cells onto the worklist (2.2%, mark 1%) or, with a longer run, delayed steps past their mark. The clause is switched off instead by `multi3_5s_h` (hours with three KPIs beyond 5 sigma), which a holiday never produces.
+  - *Fast path.* An alert skips `watch` if three KPIs are beyond 5 sigma together for 3 hours, or two for 6 hours. The first version also let two KPIs at 3 sigma through; that admitted 70 of 95 healthy false episodes. A weak alert that is not strictly single-KPI (two KPIs at 3-5 sigma) still waits.
+  - *Persistence.* N = 4 window ends. N = 3 gave healthy 1.30 and low density 1.31 on seeds 1-10, against 1.21 and 1.22, for 4.5h less to worklist on steps.
+  - *Handover gate.* A PCI conflict is support, not a requirement, as approved. Failures towards a weak target cell are told apart by the target's own RSRP (ramp 2.0 to 1.0 sigma); failures towards a whole site (X2) by the share of relations towards that site that fail.
+  - *LTE-only fault on an anchor.* The NR cell stays off the worklist unless it has alert evidence of its own. No rule copies a detection across the anchor relation; `also_affects` only lists same-site alerts.
+  - *NR common mode.* Pooling the median over all NR cells instead of per area type gave the same 38 false episodes (1.82) on healthy seeds 1-10, with different episodes. It is not the cause of the NR false alarms and was not changed.
+  - *`rules_v1` is unchanged* and still scores the same datasets for comparison. The detector job now defaults to `rules_v2`.
+  - *Decoy counts.* A seed's topology can hold fewer X2 decoys than the 3 asked for (29 of 30 over seeds 1-10); rates are over the decoys that exist.
+
 ## Assumptions
 - MongoDB available in CI as a service container, and locally through Docker Compose
 - 42-day dataset ~201,600 LTE docs + 80,640 NR docs fits memory
