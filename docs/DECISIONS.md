@@ -60,9 +60,12 @@
 - **Routine PCI changes are benign**: Routine reuse only takes a PCI from a cell at least 35 km away, never creates a same-PCI conflict in any neighbor list, and creates a mod-3 conflict only on relations ranked 5th or weaker. Before this, a new mod-3 conflict on a strong relation appeared in 49 of 75 routine changes, so the feature would have been penalised for something the simulator made up.
 - **Randomized scenario files**: A scenario file with a `randomize` block draws targets, start days and onset hours from the dataset seed (`src/ran_sim/mixed.py`), because the seed also generates the topology. Events do not share cells, except public holidays, which cover a whole technology.
 
+## Milestone 5 Decisions
+- **Splits and marks**: Rules are tuned on seeds 1-10, validated once on seeds 11-20, and seeds 101-110 are reserved for a second validation if rules change after that run. Acceptance marks and all metric definitions are in `docs/M5_PROTOCOL.md`, committed before tuning. NR faults are deferred to Milestone 5b (`docs/M5B_PLAN.md`).
+
 ## Deviations from SPEC.md
 
-SPEC sections 7-9 are copied from the original `AGENT_PROMPT.md`; the only edits are the held-out range and the date-matched negatives rule in section 9. Where the implementation differs:
+SPEC sections 7-9 are copied from the original `AGENT_PROMPT.md`; the only edits are in section 9: the held-out range, the tuning/validation split of seeds 1-20 and the date-matched negatives rule. Where the implementation differs:
 
 - **Pooled MAD** (section 8, layer 1). The spec reads as median and MAD per hour x day-type bucket. The median is per bucket; the MAD is pooled over +-2 hours and both day types, with small-sample corrections and a per-KPI floor. A weekend bucket has about 6 samples, and a MAD from 6 samples put ~5% of healthy cell-hours beyond 3 sigma.
 - **Common mode for UL link quality** (section 8, layer 1). The spec subtracts the median per technology and area type. For `ul_interference_dbm`, `sinr_ul_pusch`, `ul_mcs_avg` and `ul_bler` the median of the other three area types' medians is subtracted instead: 28 of the 70 coastal LTE cells are TDD, and with a duct on all of them the area median removed 28% of the signal and pushed the healthy FDD cells to -0.53 sigma. Grouping by duplex mode removes all of it, because the duct is then the group median.
