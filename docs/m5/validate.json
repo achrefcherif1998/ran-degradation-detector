@@ -1,0 +1,1052 @@
+{
+  "split": "validate",
+  "commit": "8fb1fba1f6c5f04ae714dd736dda93c1eea69905",
+  "seeds": [
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+  ],
+  "mixed": {
+    "static_off": {
+      "values": {
+        "precision": 0.8728323699421965,
+        "true_episodes": 755.0,
+        "false_episodes": 110.0,
+        "false_per_100_cells_week": 1.8504166441372432,
+        "false_per_100_cells_week_lte": 2.0731334857333246,
+        "false_per_100_cells_week_nr": 1.4383561643835616,
+        "pending_false_per_100_cells_week": 0.6560568101941134,
+        "detected__interference_drift": 0.725,
+        "typed__interference_drift": 0.55,
+        "delay__interference_drift": 78.0,
+        "time_to_typed__interference_drift": 102.0,
+        "detected__congestion": 1.0,
+        "typed__congestion": 0.925,
+        "delay__congestion": 55.5,
+        "time_to_typed__congestion": 76.0,
+        "detected__coverage_hole": 1.0,
+        "typed__coverage_hole": 0.85,
+        "delay__coverage_hole": 16.0,
+        "time_to_typed__coverage_hole": 45.0,
+        "detected__step_change": 0.9875,
+        "typed__step_change": 0.7625,
+        "delay__step_change": 30.0,
+        "time_to_typed__step_change": 49.0,
+        "detected__handover_cluster": 1.0,
+        "typed__handover_cluster": 0.6375,
+        "delay__handover_cluster": 9.0,
+        "time_to_typed__handover_cluster": 37.5,
+        "stadium_kept_off": 1.0,
+        "holiday_share": 0.003409090909090909,
+        "precision_at_10": 0.9944444444444445,
+        "severity_spearman": 0.15507588554944454
+      },
+      "intervals": {
+        "detected__interference_drift": [
+          0.625,
+          0.8125
+        ],
+        "typed__interference_drift": [
+          0.4375,
+          0.6625
+        ],
+        "delay__interference_drift": [
+          62.0,
+          120.5
+        ],
+        "detected__congestion": [
+          1.0,
+          1.0
+        ],
+        "typed__congestion": [
+          0.8625,
+          0.9875
+        ],
+        "delay__congestion": [
+          53.0,
+          75.0
+        ],
+        "detected__coverage_hole": [
+          1.0,
+          1.0
+        ],
+        "typed__coverage_hole": [
+          0.7625,
+          0.925
+        ],
+        "delay__coverage_hole": [
+          11.0,
+          21.0
+        ],
+        "detected__step_change": [
+          0.9625,
+          1.0
+        ],
+        "typed__step_change": [
+          0.6625,
+          0.85
+        ],
+        "delay__step_change": [
+          21.0,
+          34.0
+        ],
+        "detected__handover_cluster": [
+          1.0,
+          1.0
+        ],
+        "typed__handover_cluster": [
+          0.525,
+          0.7375
+        ],
+        "delay__handover_cluster": [
+          9.0,
+          10.0
+        ],
+        "stadium_kept_off": [
+          1.0,
+          1.0
+        ],
+        "precision": [
+          0.8566666666666667,
+          0.8909952606635071
+        ],
+        "false_per_100_cells_week": [
+          1.5306520890277235,
+          2.1511572073369827
+        ],
+        "precision_at_10": [
+          0.9833333333333334,
+          1.0
+        ],
+        "holiday_share": [
+          0.0005681818181818182,
+          0.007386363636363636
+        ]
+      },
+      "marks": [
+        {
+          "metric": "detected__step_change",
+          "value": 0.9875,
+          "mark": ">= 0.9",
+          "passes": true
+        },
+        {
+          "metric": "typed__step_change",
+          "value": 0.7625,
+          "mark": ">= 0.75",
+          "passes": true
+        },
+        {
+          "metric": "delay__step_change",
+          "value": 30.0,
+          "mark": "<= 24",
+          "passes": false
+        },
+        {
+          "metric": "detected__coverage_hole",
+          "value": 1.0,
+          "mark": ">= 0.95",
+          "passes": true
+        },
+        {
+          "metric": "typed__coverage_hole",
+          "value": 0.85,
+          "mark": ">= 0.8",
+          "passes": true
+        },
+        {
+          "metric": "delay__coverage_hole",
+          "value": 16.0,
+          "mark": "<= 24",
+          "passes": true
+        },
+        {
+          "metric": "detected__handover_cluster",
+          "value": 1.0,
+          "mark": ">= 0.85",
+          "passes": true
+        },
+        {
+          "metric": "typed__handover_cluster",
+          "value": 0.6375,
+          "mark": ">= 0.8",
+          "passes": false
+        },
+        {
+          "metric": "delay__handover_cluster",
+          "value": 9.0,
+          "mark": "<= 24",
+          "passes": true
+        },
+        {
+          "metric": "detected__interference_drift",
+          "value": 0.725,
+          "mark": ">= 0.9",
+          "passes": false
+        },
+        {
+          "metric": "typed__interference_drift",
+          "value": 0.55,
+          "mark": ">= 0.8",
+          "passes": false
+        },
+        {
+          "metric": "delay__interference_drift",
+          "value": 78.0,
+          "mark": "<= 96",
+          "passes": true
+        },
+        {
+          "metric": "detected__congestion",
+          "value": 1.0,
+          "mark": ">= 0.9",
+          "passes": true
+        },
+        {
+          "metric": "typed__congestion",
+          "value": 0.925,
+          "mark": ">= 0.8",
+          "passes": true
+        },
+        {
+          "metric": "delay__congestion",
+          "value": 55.5,
+          "mark": "<= 96",
+          "passes": true
+        },
+        {
+          "metric": "precision",
+          "value": 0.8728323699421965,
+          "mark": ">= 0.8",
+          "passes": true
+        },
+        {
+          "metric": "false_per_100_cells_week",
+          "value": 1.8504166441372432,
+          "mark": "<= 2",
+          "passes": true
+        },
+        {
+          "metric": "precision_at_10",
+          "value": 0.9944444444444445,
+          "mark": ">= 0.8",
+          "passes": true
+        },
+        {
+          "metric": "stadium_kept_off",
+          "value": 1.0,
+          "mark": ">= 0.9",
+          "passes": true
+        },
+        {
+          "metric": "holiday_share",
+          "value": 0.003409090909090909,
+          "mark": "<= 0.01",
+          "passes": true
+        }
+      ],
+      "placebo": {
+        "outside": 1,
+        "limit": 1,
+        "passes": true,
+        "further_draws": [
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 2,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 1,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 2,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 2,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          }
+        ]
+      },
+      "confusion": {
+        "congestion": {
+          "interference_drift": 0.0,
+          "congestion": 0.925,
+          "coverage_hole": 0.0,
+          "step_change": 0.0,
+          "handover_cluster": 0.0,
+          "no worklist alert": 0.0125
+        },
+        "coverage_hole": {
+          "interference_drift": 0.0,
+          "congestion": 0.0,
+          "coverage_hole": 0.85,
+          "step_change": 0.975,
+          "handover_cluster": 0.0,
+          "no worklist alert": 0.0125
+        },
+        "handover_cluster": {
+          "interference_drift": 0.0,
+          "congestion": 0.0125,
+          "coverage_hole": 0.0,
+          "step_change": 0.8625,
+          "handover_cluster": 0.65,
+          "no worklist alert": 0.0
+        },
+        "interference_drift": {
+          "interference_drift": 0.55,
+          "congestion": 0.0,
+          "coverage_hole": 0.0,
+          "step_change": 0.0,
+          "handover_cluster": 0.0,
+          "no worklist alert": 0.375
+        },
+        "public_holiday": {
+          "interference_drift": 0.0,
+          "congestion": 0.0,
+          "coverage_hole": 0.0,
+          "step_change": 0.2,
+          "handover_cluster": 0.0,
+          "no worklist alert": 0.45
+        },
+        "stadium_spike": {
+          "interference_drift": 0.0,
+          "congestion": 0.0,
+          "coverage_hole": 0.0,
+          "step_change": 0.0,
+          "handover_cluster": 0.0,
+          "no worklist alert": 1.0
+        },
+        "step_change": {
+          "interference_drift": 0.0,
+          "congestion": 0.0,
+          "coverage_hole": 0.0,
+          "step_change": 0.7625,
+          "handover_cluster": 0.0,
+          "no worklist alert": 0.0875
+        }
+      },
+      "by_age": [
+        {
+          "age": "6h",
+          "events": 400,
+          "alert_rate": 0.2815,
+          "pending": 0.266,
+          "negative_alert_rate": 0.0065364583333333325
+        },
+        {
+          "age": "24h",
+          "events": 400,
+          "alert_rate": 0.431,
+          "pending": 0.0325,
+          "negative_alert_rate": 0.006510416666666666
+        },
+        {
+          "age": "72h",
+          "events": 400,
+          "alert_rate": 0.845,
+          "pending": 0.0075,
+          "negative_alert_rate": 0.007994791666666666
+        },
+        {
+          "age": "last",
+          "events": 400,
+          "alert_rate": 0.91,
+          "pending": 0.0075,
+          "negative_alert_rate": 0.007343749999999999
+        }
+      ],
+      "events": {
+        "congestion": 80,
+        "coverage_hole": 80,
+        "handover_cluster": 80,
+        "interference_drift": 80,
+        "public_holiday": 20,
+        "stadium_spike": 80,
+        "step_change": 80
+      }
+    },
+    "static_on": {
+      "values": {
+        "precision": 0.8728323699421965,
+        "true_episodes": 755.0,
+        "false_episodes": 110.0,
+        "false_per_100_cells_week": 1.8504166441372432,
+        "false_per_100_cells_week_lte": 2.0731334857333246,
+        "false_per_100_cells_week_nr": 1.4383561643835616,
+        "pending_false_per_100_cells_week": 0.6560568101941134,
+        "detected__interference_drift": 0.725,
+        "typed__interference_drift": 0.55,
+        "delay__interference_drift": 78.0,
+        "time_to_typed__interference_drift": 96.5,
+        "detected__congestion": 1.0,
+        "typed__congestion": 0.925,
+        "delay__congestion": 55.5,
+        "time_to_typed__congestion": 76.0,
+        "detected__coverage_hole": 1.0,
+        "typed__coverage_hole": 0.85,
+        "delay__coverage_hole": 16.0,
+        "time_to_typed__coverage_hole": 45.0,
+        "detected__step_change": 0.9875,
+        "typed__step_change": 0.7625,
+        "delay__step_change": 30.0,
+        "time_to_typed__step_change": 49.0,
+        "detected__handover_cluster": 1.0,
+        "typed__handover_cluster": 0.6375,
+        "delay__handover_cluster": 9.0,
+        "time_to_typed__handover_cluster": 37.5,
+        "stadium_kept_off": 1.0,
+        "holiday_share": 0.003409090909090909,
+        "precision_at_10": 0.9944444444444445,
+        "severity_spearman": 0.15507588554944454
+      },
+      "intervals": {
+        "detected__interference_drift": [
+          0.625,
+          0.8125
+        ],
+        "typed__interference_drift": [
+          0.4375,
+          0.6625
+        ],
+        "delay__interference_drift": [
+          62.0,
+          120.5
+        ],
+        "detected__congestion": [
+          1.0,
+          1.0
+        ],
+        "typed__congestion": [
+          0.8625,
+          0.9875
+        ],
+        "delay__congestion": [
+          53.0,
+          75.0
+        ],
+        "detected__coverage_hole": [
+          1.0,
+          1.0
+        ],
+        "typed__coverage_hole": [
+          0.7625,
+          0.925
+        ],
+        "delay__coverage_hole": [
+          11.0,
+          21.0
+        ],
+        "detected__step_change": [
+          0.9625,
+          1.0
+        ],
+        "typed__step_change": [
+          0.6625,
+          0.85
+        ],
+        "delay__step_change": [
+          21.0,
+          34.0
+        ],
+        "detected__handover_cluster": [
+          1.0,
+          1.0
+        ],
+        "typed__handover_cluster": [
+          0.525,
+          0.7375
+        ],
+        "delay__handover_cluster": [
+          9.0,
+          10.0
+        ],
+        "stadium_kept_off": [
+          1.0,
+          1.0
+        ],
+        "precision": [
+          0.8566666666666667,
+          0.8909952606635071
+        ],
+        "false_per_100_cells_week": [
+          1.5306520890277235,
+          2.1511572073369827
+        ],
+        "precision_at_10": [
+          0.9833333333333334,
+          1.0
+        ],
+        "holiday_share": [
+          0.0005681818181818182,
+          0.007386363636363636
+        ]
+      },
+      "marks": [
+        {
+          "metric": "detected__step_change",
+          "value": 0.9875,
+          "mark": ">= 0.9",
+          "passes": true
+        },
+        {
+          "metric": "typed__step_change",
+          "value": 0.7625,
+          "mark": ">= 0.75",
+          "passes": true
+        },
+        {
+          "metric": "delay__step_change",
+          "value": 30.0,
+          "mark": "<= 24",
+          "passes": false
+        },
+        {
+          "metric": "detected__coverage_hole",
+          "value": 1.0,
+          "mark": ">= 0.95",
+          "passes": true
+        },
+        {
+          "metric": "typed__coverage_hole",
+          "value": 0.85,
+          "mark": ">= 0.8",
+          "passes": true
+        },
+        {
+          "metric": "delay__coverage_hole",
+          "value": 16.0,
+          "mark": "<= 24",
+          "passes": true
+        },
+        {
+          "metric": "detected__handover_cluster",
+          "value": 1.0,
+          "mark": ">= 0.85",
+          "passes": true
+        },
+        {
+          "metric": "typed__handover_cluster",
+          "value": 0.6375,
+          "mark": ">= 0.8",
+          "passes": false
+        },
+        {
+          "metric": "delay__handover_cluster",
+          "value": 9.0,
+          "mark": "<= 24",
+          "passes": true
+        },
+        {
+          "metric": "detected__interference_drift",
+          "value": 0.725,
+          "mark": ">= 0.9",
+          "passes": false
+        },
+        {
+          "metric": "typed__interference_drift",
+          "value": 0.55,
+          "mark": ">= 0.8",
+          "passes": false
+        },
+        {
+          "metric": "delay__interference_drift",
+          "value": 78.0,
+          "mark": "<= 96",
+          "passes": true
+        },
+        {
+          "metric": "detected__congestion",
+          "value": 1.0,
+          "mark": ">= 0.9",
+          "passes": true
+        },
+        {
+          "metric": "typed__congestion",
+          "value": 0.925,
+          "mark": ">= 0.8",
+          "passes": true
+        },
+        {
+          "metric": "delay__congestion",
+          "value": 55.5,
+          "mark": "<= 96",
+          "passes": true
+        },
+        {
+          "metric": "precision",
+          "value": 0.8728323699421965,
+          "mark": ">= 0.8",
+          "passes": true
+        },
+        {
+          "metric": "false_per_100_cells_week",
+          "value": 1.8504166441372432,
+          "mark": "<= 2",
+          "passes": true
+        },
+        {
+          "metric": "precision_at_10",
+          "value": 0.9944444444444445,
+          "mark": ">= 0.8",
+          "passes": true
+        },
+        {
+          "metric": "stadium_kept_off",
+          "value": 1.0,
+          "mark": ">= 0.9",
+          "passes": true
+        },
+        {
+          "metric": "holiday_share",
+          "value": 0.003409090909090909,
+          "mark": "<= 0.01",
+          "passes": true
+        }
+      ],
+      "placebo": {
+        "outside": 1,
+        "limit": 1,
+        "passes": true,
+        "further_draws": [
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 2,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 1,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 2,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 2,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          },
+          {
+            "outside": 0,
+            "limit": 1
+          }
+        ]
+      },
+      "confusion": {
+        "congestion": {
+          "interference_drift": 0.0,
+          "congestion": 0.925,
+          "coverage_hole": 0.0,
+          "step_change": 0.0,
+          "handover_cluster": 0.0,
+          "no worklist alert": 0.0125
+        },
+        "coverage_hole": {
+          "interference_drift": 0.0,
+          "congestion": 0.0,
+          "coverage_hole": 0.85,
+          "step_change": 0.975,
+          "handover_cluster": 0.0,
+          "no worklist alert": 0.0125
+        },
+        "handover_cluster": {
+          "interference_drift": 0.0,
+          "congestion": 0.0125,
+          "coverage_hole": 0.0,
+          "step_change": 0.8625,
+          "handover_cluster": 0.65,
+          "no worklist alert": 0.0
+        },
+        "interference_drift": {
+          "interference_drift": 0.55,
+          "congestion": 0.0,
+          "coverage_hole": 0.0,
+          "step_change": 0.0,
+          "handover_cluster": 0.0,
+          "no worklist alert": 0.375
+        },
+        "public_holiday": {
+          "interference_drift": 0.0,
+          "congestion": 0.0,
+          "coverage_hole": 0.0,
+          "step_change": 0.2,
+          "handover_cluster": 0.0,
+          "no worklist alert": 0.45
+        },
+        "stadium_spike": {
+          "interference_drift": 0.0,
+          "congestion": 0.0,
+          "coverage_hole": 0.0,
+          "step_change": 0.0,
+          "handover_cluster": 0.0,
+          "no worklist alert": 1.0
+        },
+        "step_change": {
+          "interference_drift": 0.0,
+          "congestion": 0.0,
+          "coverage_hole": 0.0,
+          "step_change": 0.7625,
+          "handover_cluster": 0.0,
+          "no worklist alert": 0.0875
+        }
+      },
+      "by_age": [
+        {
+          "age": "6h",
+          "events": 400,
+          "alert_rate": 0.2815,
+          "pending": 0.266,
+          "negative_alert_rate": 0.0065364583333333325
+        },
+        {
+          "age": "24h",
+          "events": 400,
+          "alert_rate": 0.431,
+          "pending": 0.0325,
+          "negative_alert_rate": 0.006510416666666666
+        },
+        {
+          "age": "72h",
+          "events": 400,
+          "alert_rate": 0.845,
+          "pending": 0.0075,
+          "negative_alert_rate": 0.007994791666666666
+        },
+        {
+          "age": "last",
+          "events": 400,
+          "alert_rate": 0.91,
+          "pending": 0.0075,
+          "negative_alert_rate": 0.007343749999999999
+        }
+      ],
+      "events": {
+        "congestion": 80,
+        "coverage_hole": 80,
+        "handover_cluster": 80,
+        "interference_drift": 80,
+        "public_holiday": 20,
+        "stadium_spike": 80,
+        "step_change": 80
+      }
+    }
+  },
+  "healthy": {
+    "static_off": {
+      "values": {
+        "precision": 0.0,
+        "true_episodes": 0.0,
+        "false_episodes": 140.0,
+        "false_per_100_cells_week": 1.917808219178082,
+        "false_per_100_cells_week_lte": 1.5534246575342465,
+        "false_per_100_cells_week_nr": 2.828767123287671,
+        "pending_false_per_100_cells_week": 0.4246575342465753
+      },
+      "interval": [
+        1.5753424657534247,
+        2.287671232876712
+      ],
+      "mark": "<= 1",
+      "passes": false
+    },
+    "static_on": {
+      "values": {
+        "precision": 0.0,
+        "true_episodes": 0.0,
+        "false_episodes": 140.0,
+        "false_per_100_cells_week": 1.917808219178082,
+        "false_per_100_cells_week_lte": 1.5534246575342465,
+        "false_per_100_cells_week_nr": 2.828767123287671,
+        "pending_false_per_100_cells_week": 0.4246575342465753
+      },
+      "interval": [
+        1.5753424657534247,
+        2.287671232876712
+      ],
+      "mark": "<= 1",
+      "passes": false
+    }
+  },
+  "low_density": {
+    "static_off": {
+      "values": {
+        "precision": 0.38247011952191234,
+        "true_episodes": 96.0,
+        "false_episodes": 155.0,
+        "false_per_100_cells_week": 2.173717056166044,
+        "false_per_100_cells_week_lte": 2.457913888062977,
+        "false_per_100_cells_week_nr": 1.4863013698630136,
+        "pending_false_per_100_cells_week": 0.5890072023159603
+      },
+      "intervals": {
+        "precision": [
+          0.34831460674157305,
+          0.4224137931034483
+        ],
+        "false_per_100_cells_week": [
+          1.8779718704639872,
+          2.46783748729274
+        ]
+      },
+      "detected": {
+        "congestion": 1.0,
+        "coverage_hole": 1.0,
+        "handover_cluster": 1.0,
+        "interference_drift": 0.8,
+        "step_change": 1.0
+      },
+      "typed": {
+        "congestion": 0.9,
+        "coverage_hole": 1.0,
+        "handover_cluster": 0.5,
+        "interference_drift": 0.7,
+        "step_change": 1.0
+      }
+    },
+    "static_on": {
+      "values": {
+        "precision": 0.38247011952191234,
+        "true_episodes": 96.0,
+        "false_episodes": 155.0,
+        "false_per_100_cells_week": 2.173717056166044,
+        "false_per_100_cells_week_lte": 2.457913888062977,
+        "false_per_100_cells_week_nr": 1.4863013698630136,
+        "pending_false_per_100_cells_week": 0.5890072023159603
+      },
+      "intervals": {
+        "precision": [
+          0.34831460674157305,
+          0.4224137931034483
+        ],
+        "false_per_100_cells_week": [
+          1.8779718704639872,
+          2.46783748729274
+        ]
+      },
+      "detected": {
+        "congestion": 1.0,
+        "coverage_hole": 1.0,
+        "handover_cluster": 1.0,
+        "interference_drift": 0.8,
+        "step_change": 1.0
+      },
+      "typed": {
+        "congestion": 0.9,
+        "coverage_hole": 1.0,
+        "handover_cluster": 0.5,
+        "interference_drift": 0.7,
+        "step_change": 1.0
+      }
+    }
+  }
+}
