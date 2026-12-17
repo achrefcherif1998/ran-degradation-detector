@@ -136,9 +136,20 @@ class TestDecoys:
         assert m5b.decoys_typed(s, self.decoy())["x2_fault"] == (0, 1)
 
 
+def relation_row(**columns):
+    """One LTE cell-window with handovers failing on one relation."""
+    base = {
+        "cell_name": "4G_a", "tech": "lte", "window_end": T0,
+        "z_med__rsrp_avg": 0.0, "z_med__sinr_dl_avg": 0.0, "x_ho_down_radio_stable": 3.0,
+        "ho_isolated_fail": 0.3, "ho_isolated_fail_since_h": 72.0, "ho_worst_pair_fail": 0.3,
+        "pci_confusion_ho": 0.0, "ho_conflict_pair_fail": 0.0,
+        "longest_run_h": 30.0, "dev_median": 4.0, "share_hours_beyond": 0.6, "hours_since_onset": 72.0,
+    }
+    return pd.DataFrame([{**base, **columns}])
+
+
 class TestRoutinePci:
     def features(self):
-        from tests.test_rules_v2 import relation_row
         healthy = {"ho_isolated_fail": 0.0, "ho_isolated_fail_since_h": np.nan, "ho_worst_pair_fail": 0.02}
         return pd.concat([relation_row(**healthy), relation_row(), relation_row(**healthy)], ignore_index=True)
 
