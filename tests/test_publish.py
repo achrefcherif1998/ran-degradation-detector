@@ -42,8 +42,8 @@ def test_effective_db_only_for_drift() -> None:
 
 
 def test_event_rows_carry_outcome_and_effective_db() -> None:
-    (row,) = publish.event_rows("r", scored_frame(), truth_frame())
-    assert row["run_id"] == "r" and row["tech"] == "lte" and row["effective_db"] == pytest.approx(7.0)
+    (row,) = publish.event_rows("r", scored_frame(), truth_frame(), "m4_mixed")
+    assert row["run_id"] == "r" and row["scenario"] == "m4_mixed" and row["tech"] == "lte" and row["effective_db"] == pytest.approx(7.0)
     assert row["detected"] is True and row["typed"] is True
     assert row["delay_h"] == 18.0 and row["time_to_worklist_h"] == 18.0
 
@@ -136,4 +136,5 @@ def test_every_committed_number_is_reproduced(split: str, rules_name: str, monke
     assert doc["drift_all"]["events"] == 80  # m4_mixed only
     drift = [e for e in events if e["scenario_type"] == "interference_drift" and e["tech"] == "lte"]
     assert len(drift) == 110  # 80 in m4_mixed and 30 co-sited LTE ducts in m5b_nr
+    assert sum(e["scenario"] == "m4_mixed" for e in drift) == 80
     assert all(e["effective_db"] is not None for e in drift)

@@ -37,7 +37,9 @@ def _finite(value: float) -> Optional[float]:
     return float(value) if math.isfinite(value) else None
 
 
-def event_rows(run_id: str, scored: pd.DataFrame, truth: pd.DataFrame) -> List[Dict[str, Any]]:
+def event_rows(
+    run_id: str, scored: pd.DataFrame, truth: pd.DataFrame, scenario: str = ""
+) -> List[Dict[str, Any]]:
     """One row per ground-truth event: what the detector did with it. Order follows `truth`."""
     outcomes = detection.event_outcomes(scored, truth)
     to_worklist = marks_m5b.time_to_worklist(scored, truth)
@@ -46,7 +48,7 @@ def event_rows(run_id: str, scored: pd.DataFrame, truth: pd.DataFrame) -> List[D
     for outcome, ttw, t in zip(outcomes.to_dict("records"), to_worklist, tech, strict=True):
         kind = outcome["scenario_type"]
         rows.append({
-            "run_id": run_id, "seed": int(outcome["seed"]), "scenario_id": outcome["scenario_id"],
+            "run_id": run_id, "scenario": scenario, "seed": int(outcome["seed"]), "scenario_id": outcome["scenario_id"],
             "scenario_type": kind, "tech": t, "injected_severity": float(outcome["injected_severity"]),
             "effective_db": effective_db(kind, float(outcome["injected_severity"])),
             "detected": bool(outcome["detected"]), "typed": bool(outcome["typed"]),
@@ -136,7 +138,7 @@ def collect(split: str, rules_name: str, rules: RulesConfig, cache: Path) -> Tup
         features, truth = m5b._load(m5b.SCENARIOS[part], seeds, cache)
         scored = score_table(features, rules)
         parts[part] = (scored, truth)
-        events += event_rows(run_id, scored, truth)
+        events += event_rows(run_id, scored, truth, m5b.SCENARIOS[part])
     scored, truth = parts["mixed"]
     confusion = detection.confusion_matrix(detection.event_outcomes(scored, truth)).to_dict("index")
     commit = json.loads((RUNS_DIR / f"{split}.json").read_text()).get("commit")

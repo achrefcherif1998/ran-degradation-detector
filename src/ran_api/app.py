@@ -137,6 +137,10 @@ def create_app(get_db: Callable[[], Any] = default_db) -> FastAPI:
         get_db().command("ping")
         return {"status": "ok"}
 
+    @app.get("/meta/kpis")
+    def meta_kpis() -> Dict[str, List[str]]:
+        return {"kpis": list(DISPLAY_KPIS)}
+
     @app.get("/datasets")
     def datasets() -> List[Dict[str, Any]]:
         db = get_db()

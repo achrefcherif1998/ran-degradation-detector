@@ -143,6 +143,10 @@ class TestBasics:
     def test_health(self, api):
         assert api.get("/health").json() == {"status": "ok"}
 
+    def test_kpi_names_the_dashboard_may_ask_for(self, api):
+        names = api.get("/meta/kpis").json()["kpis"]
+        assert "ul_interference_dbm" in names and "ue_tx_power_avg_dbm" in names
+
     def test_datasets_carry_their_seed_range_status(self, api):
         by_id = {d["dataset_id"]: d for d in api.get("/datasets").json()}
         assert by_id[DS]["range_status"] == "tuning (in-sample)"
