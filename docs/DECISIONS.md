@@ -103,6 +103,13 @@ SPEC sections 7-9 are copied from the original `AGENT_PROMPT.md`; the only edits
   - *`rules_v1` is unchanged* and still scores the same datasets for comparison. The detector job now defaults to `rules_v2`.
   - *Decoy counts.* A seed's topology can hold fewer X2 decoys than the 3 asked for (29 of 30 over seeds 1-10); rates are over the decoys that exist.
 
+- **Seed ranges after Milestone 5b.**
+  - Seeds 1-10 are tuning data, and seeds 11-20 were spent on `rules_v1` (Milestone 5).
+  - **Seeds 101-110 are spent for `rules_v2`.** They were run once on the frozen code (`docs/m5b/validate.json`) and must not be used to tune against. Any further change to rules, features, thresholds or the definitions in `docs/M5B_PROTOCOL.md` needs a new validation range, to be reserved before the change is made, and the same single-run protocol.
+  - Seeds 1001-1030 stay locked until Milestone 7 and the guard in `ran_sim.seeds` still applies. The reserved-range guard for 101-110 stays too: using them again takes `RAN_ALLOW_RESERVED_SEEDS=1` and is a decision to be recorded here.
+  - Milestone 6 changes no rule, feature or threshold. Its detector-job additions must leave `detections` unchanged, which a test checks.
+- **Seed 109 has seven coverage holes, not eight.** `m4_mixed` could not place the eighth on that topology without sharing cells, which stopped the first validation attempt before any metric. `coverage_hole` in `m4_mixed.yaml` now places as many as fit (`allow_fewer`). Validation therefore has 79 coverage-hole events, not 80. Every seed where all eight fit resolves as before.
+
 ## Assumptions
 - MongoDB available in CI as a service container, and locally through Docker Compose
 - 42-day dataset ~201,600 LTE docs + 80,640 NR docs fits memory

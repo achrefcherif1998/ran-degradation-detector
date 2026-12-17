@@ -31,6 +31,9 @@ seeds 101-110.
 
 ## What the run also shows
 
+Seeds 101-110 are spent for `rules_v2` (see `DECISIONS.md`).
+
+
 - False-episode marks pass with little room: healthy 1.26 against 1.30 (interval 0.93-1.67), low
   density 1.25 against 1.30. Another ten seeds could land on either side.
 - `watch` costs time: NR duct time to worklist is 74h against 56.5h, step 38h against 33h. About

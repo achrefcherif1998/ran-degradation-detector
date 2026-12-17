@@ -197,7 +197,22 @@ Marks were [committed before tuning](docs/M5B_PROTOCOL.md), tuned on seeds 1-10 
 | NR duct detected / typed / delay (>= 0.85 / >= 0.60 / <= 120h) | 1.00 / 0.88 / 55h | 1.00 / 0.95 / 52h | pass |
 | NR coverage hole detected / typed / delay (>= 0.90 / >= 0.70 / <= 36h) | 1.00 / 1.00 / 14.5h | 1.00 / 0.82 / 14.5h | pass |
 | Co-sited pairs linked / NR-only faults with LTE anchor listed / FDD cells at ducted sites listed | 0.90 / 0 / 1.6% | | pass |
-| Handover decoys typed as handover (<= 15%) | 8.8% (X2 0/27, target hole 5/30) | | pass |
+| Handover decoys typed as handover (<= 15%) | 8.8% (X2 0/27, target-side hole 5/30 = 17%) | | pass |
+
+Read the three misses and the thin margins together:
+
+- **False episodes are about 1.3 per 100 cells per week** (1.26, 95% interval 0.93-1.67), so the healthy mark of 1.30 passed narrowly; another ten seeds could land on either side. Low density is 1.25 (0.91-1.63).
+- **Drift, all events versus the marked subsets.** The marks judge detection from 2 dB effective and typing from 4 dB; over all 80 drift events the numbers are lower:
+
+  | | Events | Detected | Typed |
+  |---|---|---|---|
+  | From 2 dB effective (mark: detected >= 0.90) | 53 | 0.868 | |
+  | From 4 dB effective (mark: typed >= 0.75) | 40 | | 0.875 |
+  | **All events** | 80 | **0.64** | **0.48** |
+
+  `rules_v1` gets 0.66 and 0.46. The afternoon-UL fix improved drift on the tuning seeds and did not carry over.
+- **Target-side coverage holes are confused with handover faults 17% of the time** (5 of 30 decoys typed as `handover_cluster`). Site-wide X2 faults never are (0 of 27). The pooled decoy mark (8.8%, <= 15%) passes only because the X2 decoys dilute it.
+- **Seed 109 has seven coverage holes, not eight** (79 coverage-hole events in total). `m4_mixed` places as many as fit.
 
 The other marks (time to worklist per type, precision@10, stadiums, holidays, placebo, routine PCI conflicts) pass; the full table with intervals is in `validate.json`. The three misses are discussed in [`docs/M5B_RESULTS.md`](docs/M5B_RESULTS.md).
 
