@@ -7,7 +7,7 @@ static_features: false
 pending_hours: 24
 
 alert:
-  threshold: 0.15       # on magnitude x persistence; traffic only affects ranking
+  threshold: 0.12       # on magnitude x persistence; traffic only affects ranking
 
 magnitude:
   - {feature: dev_median, ramp: [1.5, 5]}
@@ -15,13 +15,20 @@ magnitude:
   - {feature: dev_afternoon, ramp: [2, 6]}
   - {feature: dev_evening, ramp: [2, 6]}
   - {feature: dev_night, ramp: [2, 6]}
+  - {feature: afternoon_night_contrast, ramp: [1.5, 5]}
+  - {feature: longest_run_h, ramp: [4, 13]}
   - {feature: ho_conflict_pair_fail, ramp: [0.05, 0.25]}
+  - {feature: z_med__ul_interference_dbm, ramp: [0.45, 0.9]}
 persistence:
-  - {feature: share_hours_beyond, ramp: [0, 0.6]}
+  - {feature: share_hours_beyond, ramp: [0, 0.35]}
+  - {feature: longest_run_h, ramp: [3, 11]}
+  - {feature: z_med__ul_interference_dbm, ramp: [0.35, 0.6]}
   - {feature: ho_conflict_fail_since_h, ramp: [0, 36]}
 traffic_floor: 0.5
 
 age: [ho_conflict_fail_since_h, hours_since_onset]
+sustained:
+  - {feature: z_med__ul_interference_dbm, ramp: [0.3, 0.45]}
 
 benign:
   cutoff: 0.5
@@ -31,13 +38,14 @@ benign:
         - {feature: recovered, ramp: [0, 1]}
         - {feature: duration_h, ramp: [36, 18]}
         - {feature: [z_med__rsrp_avg, z_med__ss_rsrp_avg], ramp: [2, 1], abs: true}
-        - {feature: ho_conflict_pair_fail, ramp: [0.10, 0.05]}
+        - {feature: ho_conflict_pair_fail, ramp: [0.10, 0.05], missing: 1}
     - name: network-wide load shift, radio healthy
       all:
         - {feature: cm_load_shift, ramp: [2, 4], abs: true}
+        - {feature: duration_h, ramp: [60, 40]}
         - {feature: [z_med__rsrp_avg, z_med__ss_rsrp_avg], ramp: [2, 1], abs: true}
         - {feature: z_med__ul_interference_dbm, ramp: [2.5, 1.5]}
-        - {feature: ho_conflict_pair_fail, ramp: [0.10, 0.05]}
+        - {feature: ho_conflict_pair_fail, ramp: [0.10, 0.05], missing: 1}
 
 evidence:
   fired: 0.5
@@ -46,11 +54,11 @@ evidence:
 types:
   interference_drift:
     gate:
-      - {feature: z_med__ul_interference_dbm, ramp: [0.8, 2.5], text: "UL interference {value:+.1f} sigma"}
-      - {feature: z_med__sinr_ul_pusch, ramp: [0.5, 2.0], text: "UL SINR {value:.1f} sigma worse"}
+      - {feature: z_med__ul_interference_dbm, ramp: [0.2, 0.55], text: "UL interference {value:+.1f} sigma"}
+      - {feature: z_med__sinr_ul_pusch, ramp: [-0.2, 0.15], text: "UL SINR {value:.1f} sigma worse"}
     support:
       - {feature: dev_evening, ramp: [5, 2], weight: 2, text: "evening deviation low ({value:.1f} sigma)"}
-      - {feature: afternoon_night_contrast, ramp: [1, 4], weight: 2, text: "afternoon {value:+.1f} sigma over night"}
+      - {feature: afternoon_night_contrast, ramp: [0.5, 2], weight: 2, text: "afternoon {value:+.1f} sigma over night"}
       - {feature: peak_slope, ramp: [0, 0.6], weight: 1, text: "daily peak growing {value:+.1f} sigma/day"}
       - {feature: [z_med__rsrp_avg, z_med__ss_rsrp_avg], ramp: [2, 1], abs: true, weight: 1, text: "RSRP within normal ({value:+.1f} sigma)"}
       - {feature: z_med__ul_mcs_avg, ramp: [0.5, 2], weight: 1, text: "UL MCS {value:.1f} sigma worse"}
@@ -63,7 +71,7 @@ types:
 
   congestion:
     gate:
-      - {feature: x_prb_up_tput_down, ramp: [1.0, 3.0], text: "PRB up and user DL throughput down (both >= {value:.1f} sigma)"}
+      - {feature: x_prb_up_tput_down, ramp: [0.3, 0.65], text: "PRB up and user DL throughput down (both >= {value:.1f} sigma)"}
     support:
       - {feature: dev_evening, ramp: [2, 5], weight: 3, text: "evening deviation {value:+.1f} sigma"}
       - {feature: corr_load_within_hour, ramp: [0.2, 0.6], weight: 2, text: "tracks load within the hour of day (r={value:.2f})"}
@@ -75,8 +83,9 @@ types:
 
   coverage_hole:
     gate:
-      - {feature: [z_med__rsrp_avg, z_med__ss_rsrp_avg], ramp: [2, 5], text: "RSRP {value:.1f} sigma worse"}
-      - {feature: z_med__sinr_dl_avg, ramp: [1, 3], text: "DL SINR {value:.1f} sigma worse"}
+      - {feature: [z_med__rsrp_avg, z_med__ss_rsrp_avg], ramp: [1.2, 2.8], text: "RSRP {value:.1f} sigma worse"}
+      - {feature: z_med__sinr_dl_avg, ramp: [1, 2.5], text: "DL SINR {value:.1f} sigma worse"}
+      - {feature: z_med__sinr_ul_pusch, ramp: [0.8, 2.2], text: "UL SINR {value:.1f} sigma worse"}
     support:
       - {feature: step_sharpness_hourly, ramp: [0.4, 0.8], weight: 2, text: "step-shaped onset"}
       - {feature: change_24h, ramp: [0, 1], weight: 1, text: "parameter change in the last 24h"}
@@ -87,7 +96,7 @@ types:
 
   step_change:
     gate:
-      - {feature: step_sharpness_hourly, ramp: [0.45, 0.8], text: "single sharp change point (sharpness {value:.2f})"}
+      - {feature: step_sharpness_hourly, ramp: [0.25, 0.5], text: "single sharp change point (sharpness {value:.2f})"}
       - {feature: duration_h, ramp: [18, 24], text: "lasted {value:.0f}h"}
     support:
       - {feature: dev_median, ramp: [1.5, 4], weight: 2, text: "sustained {value:+.1f} sigma"}
@@ -95,7 +104,8 @@ types:
       - {feature: change_24h, ramp: [0, 1], weight: 0.5, text: "parameter change in the last 24h"}
     contradict:
       - {feature: peak_slope, ramp: [0.5, 1.2], penalty: 0.3, text: "gradual ramp ({value:+.1f} sigma/day)"}
-      - {feature: afternoon_night_contrast, ramp: [3, 6], penalty: 0.3, text: "strong diurnal modulation"}
+      - {feature: afternoon_night_contrast, ramp: [1.5, 3.5], penalty: 0.5, text: "strong diurnal modulation"}
+      - {feature: z_med__ul_interference_dbm, ramp: [0.3, 0.8], penalty: 0.4, text: "UL interference {value:+.1f} sigma"}
 
   handover_cluster:
     gate:

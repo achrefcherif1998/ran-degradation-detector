@@ -301,3 +301,41 @@ def test_an_ongoing_fault_is_not_hidden() -> None:
     out = shipped(z_med__rsrp_avg=8.0, dev_median=7.0)
     assert bool(out["alert"]) or out["benign_likelihood"] == 0
     assert not out["hidden"]
+
+
+@pytest.mark.parametrize("kind", ["congestion", "step"])
+def test_a_week_old_fault_is_not_hidden_by_a_holiday_in_its_window(kind: str) -> None:
+    signal = {"dev_evening": 10.0} if kind == "congestion" else {"dev_median": 3.0}
+    out = shipped(cm_load_shift=-5.0, duration_h=170.0, z_med__rsrp_avg=0.0,
+                  z_med__sinr_ul_pusch=0.0, z_med__ul_interference_dbm=0.0, **signal)
+    assert not out["hidden"]
+
+
+def test_holiday_is_hidden_on_nr_which_has_no_handover_features() -> None:
+    out = shipped(tech="nr", cm_load_shift=-6.0, duration_h=24.0, z_med__ss_rsrp_avg=0.0,  # type: ignore[arg-type]
+                  z_med__ul_interference_dbm=0.0, ho_conflict_pair_fail=np.nan,
+                  pci_confusion_ho=np.nan, ho_worst_pair_fail=np.nan)
+    assert bool(out["hidden"])
+
+
+def test_short_recovered_spike_is_hidden_on_nr() -> None:
+    out = shipped(tech="nr", duration_h=6.0, recovered=1.0, z_med__ss_rsrp_avg=0.0,  # type: ignore[arg-type]
+                  ho_conflict_pair_fail=np.nan)
+    assert bool(out["hidden"])
+
+
+def test_missing_radio_measurements_do_not_hide_a_cell() -> None:
+    assert not shipped(cm_load_shift=-6.0, duration_h=24.0)["hidden"]
+
+
+# A 72h median above a level means half the window was above it, so the deviation is older
+# than a day even when no single hour crossed the threshold that the onset estimate needs.
+SUSTAINED = [{"feature": "med", "ramp": [0.4, 0.5]}]
+
+
+@pytest.mark.parametrize("age,med,status", [
+    (np.nan, 0.6, "typed"), (np.nan, 0.45, "cause_pending"), (np.nan, np.nan, "cause_pending"),
+    (6.0, 0.6, "cause_pending"),
+])
+def test_sustained_deviation_without_an_onset_estimate(age: float, med: float, status: str) -> None:
+    assert score(toy(sustained=SUSTAINED), age=age, med=med)["status"] == status

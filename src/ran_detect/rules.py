@@ -25,12 +25,13 @@ class Ramp(_Strict):
     """A feature mapped to [0, 1]: 0 at ramp[0], 1 at ramp[1], linear between. ramp[0] > ramp[1] descends.
 
     `feature` may be a list, in which case the first one with a value is used (LTE and NR
-    name RSRP differently). A missing value is no evidence.
+    name RSRP differently). A missing value has strength `missing`, by default no evidence.
     """
 
     feature: Union[str, List[str]]
     ramp: Tuple[float, float]
     abs: bool = False
+    missing: float = Field(default=0.0, ge=0.0, le=1.0)
 
     def value(self, table: pd.DataFrame) -> np.ndarray:
         names = [self.feature] if isinstance(self.feature, str) else self.feature
@@ -45,7 +46,7 @@ class Ramp(_Strict):
         if self.abs:
             x = np.abs(x)
         lo, hi = self.ramp
-        return np.nan_to_num(np.clip((x - lo) / (hi - lo), 0.0, 1.0))
+        return np.nan_to_num(np.clip((x - lo) / (hi - lo), 0.0, 1.0), nan=self.missing)
 
 
 class Evidence(Ramp):
@@ -95,6 +96,9 @@ class RulesConfig(_Strict):
     persistence: List[Ramp] = Field(min_length=1)
     traffic_floor: float = Field(ge=0, le=1)
     age: List[str] = Field(min_length=1)  # hours-since-onset estimates, first available wins
+    # A cell with no onset estimate counts as older than pending_hours if any of these is at
+    # full strength. Meant for window medians, which cannot be high for less than half a window.
+    sustained: List[Ramp] = []
     benign: BenignRule
     evidence: EvidenceRule
     types: Dict[str, TypeRule]
@@ -193,6 +197,8 @@ def score_table(features: pd.DataFrame, config: RulesConfig) -> pd.DataFrame:
 
     alert = core >= config.alert.threshold
     old_enough = np.nan_to_num(age, nan=-1.0) >= config.pending_hours
+    if config.sustained:
+        old_enough |= np.isnan(age) & (_strongest(config.sustained, features) >= 1)
     out["benign_likelihood"] = benign
     out["severity"] = core * traffic * (1 - benign)
     out["alert"] = alert
