@@ -23,6 +23,8 @@ aggregate_hours: [6, 24]
 # cell's attempts over the trailing week (the top four of eight neighbors).
 significant_ho_share: 0.09
 min_pair_attempts: 30
+# A relation counts as failing above this failure rate (healthy relations fail about 1-3%).
+pair_fail_threshold: 0.10
 
 # A cell counts as affected, for neighbor and same-site context, when at least this share
 # of its window hours is beyond the threshold.

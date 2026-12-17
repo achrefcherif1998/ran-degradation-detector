@@ -158,3 +158,43 @@ def test_volte_share_on_tdd() -> None:
     })
     out = volte_share_on_tdd(table, pd.Series([60.0, 30.0, 10.0], index=table.cell_name))
     assert out["a"] == pytest.approx(0.4) and out["b"] == pytest.approx(0.4)
+
+
+# --- Milestone 5: failures on the conflicting pair itself ---
+
+
+def conflict_fail(table: pd.DataFrame, fail: dict[str, float]) -> float:
+    out = pair_features(table, log(), relations(fail), T, CONFIG)
+    return float(out.loc["s", "ho_conflict_pair_fail"])
+
+
+def test_failures_on_the_conflicting_pair() -> None:
+    assert conflict_fail(cells(n0=300, n1=300), {"n1": 0.30}) == pytest.approx(0.30, abs=0.02)
+
+
+def test_conflict_with_one_neighbour_and_failures_toward_another_is_zero() -> None:
+    out = pair_features(cells(n0=300, n1=300), log(), relations({"n2": 0.40}), T, CONFIG)
+    assert out.loc["s", "pci_confusion_ho"] == 1
+    assert out.loc["s", "ho_worst_pair_fail"] > 0.35
+    assert out.loc["s", "ho_conflict_pair_fail"] < 0.05
+
+
+def test_failures_without_any_conflict_are_zero() -> None:
+    assert conflict_fail(cells(), {"n0": 0.40}) == 0
+
+
+def test_failures_on_a_weak_conflicting_pair_do_not_count() -> None:
+    assert conflict_fail(cells(n0=300, n7=300), {"n7": 0.40}) < 0.05
+
+
+def test_hours_since_conflicting_pair_started_failing() -> None:
+    rel = relations()
+    late = (rel.neighbor == "n0") & (rel.ts >= T - pd.Timedelta(hours=18))
+    rel.loc[late, "successes"] = rel.loc[late, "attempts"] * 0.6
+    out = pair_features(cells(n0=300, n1=300), log(), rel, T, CONFIG)
+    assert out.loc["s", "ho_conflict_fail_since_h"] == 18
+
+
+def test_no_failing_conflicting_pair_has_no_onset() -> None:
+    out = pair_features(cells(n0=300, n1=300), log(), relations(), T, CONFIG)
+    assert np.isnan(out.loc["s", "ho_conflict_fail_since_h"])

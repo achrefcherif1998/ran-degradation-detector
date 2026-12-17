@@ -18,7 +18,7 @@ INJECTED = build_injections(SPEC, CELLS).change_log
 FAULT_CELLS = {r["cell_name"] for r in INJECTED}
 FAULT_PARAMETERS = sorted({r["parameter"] for r in INJECTED})
 # Seeds 21-50 used to be the held-out set; the list is kept so the bounds below are unchanged.
-SEEDS = [s for s in range(130) if not 21 <= s <= 50]
+SEEDS = [s for s in range(130) if not 21 <= s <= 50 and not 101 <= s <= 110]
 
 
 @lru_cache

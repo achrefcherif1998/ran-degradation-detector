@@ -112,3 +112,30 @@ def test_evaluation_runs_when_unlocked(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(ALLOW_ENV, "1")
     features, truth = frames()  # hand-made numbers, not held-out data
     assert event_values(features, truth, "6h", ["f"])["f"].tolist() == [1.0]
+
+
+# --- seeds 101-110, reserved for a second validation (docs/M5_PROTOCOL.md) ---
+
+
+@pytest.mark.parametrize("seed", [101, 110])
+def test_reserved_validation_seeds_are_refused(monkeypatch: pytest.MonkeyPatch, seed: int) -> None:
+    monkeypatch.delenv("RAN_ALLOW_RESERVED_SEEDS", raising=False)
+    with pytest.raises(ValueError, match="reserved as a second validation range"):
+        check_dataset_seed(seed)
+
+
+def test_the_held_out_flag_does_not_open_the_reserved_range(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RAN_ALLOW_HELDOUT_SEEDS", "1")
+    monkeypatch.delenv("RAN_ALLOW_RESERVED_SEEDS", raising=False)
+    with pytest.raises(ValueError, match="reserved"):
+        check_dataset_seed(105)
+
+
+def test_reserved_seeds_open_with_their_own_flag(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RAN_ALLOW_RESERVED_SEEDS", "1")
+    check_dataset_seed(105)
+
+
+@pytest.mark.parametrize("seed", [100, 111])
+def test_seeds_next_to_the_reserved_range_are_open(seed: int) -> None:
+    check_dataset_seed(seed)

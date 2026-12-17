@@ -15,10 +15,13 @@ import yaml
 from pydantic import BaseModel, ConfigDict
 from scipy.stats import rankdata
 
-from .baseline import GLITCH_SENTINEL, BaselineConfig, load_config
+from .baseline import GLITCH_SENTINEL, BaselineConfig, compute_deviations, load_config
 from .flags import CausalDeviations, FlagConfig, causal_deviations
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "features.yaml"
+
+# Added for the Milestone 5 rules. The Milestone 4 notebooks leave them out of their tables.
+M5_FEATURES = ["ho_conflict_pair_fail", "ho_conflict_fail_since_h", "cm_load_shift", "traffic_pct"]
 
 
 class FeatureConfig(BaseModel):
@@ -34,6 +37,7 @@ class FeatureConfig(BaseModel):
     aggregate_hours: List[int]
     significant_ho_share: float
     min_pair_attempts: int
+    pair_fail_threshold: float
     affected_share: float
 
 
@@ -397,7 +401,10 @@ def pair_features(
     pci_confusion_ho is 1 if two of the cell's neighbours share a PCI, or a neighbour has the
     cell's own PCI, and at least one relation involved carries `significant_ho_share` of the
     cell's handover attempts over the trailing week. PCIs are as configured just before `end`.
-    A conflict is not a fault by itself; ho_worst_pair_fail says whether handovers fail.
+    A conflict is not a fault by itself; ho_worst_pair_fail says whether handovers fail on any
+    relation, and ho_conflict_pair_fail whether they fail on a conflicting relation that carries
+    significant traffic (0 if there is none). ho_conflict_fail_since_h is the number of hours
+    since those relations started failing, or NaN if they are not.
     """
     lte = cells[cells["tech"] == "lte"]
     pci = dict(zip(lte["cell_name"], lte["pci"], strict=True))
@@ -421,15 +428,68 @@ def pair_features(
 
     strong = {pair for pair, value in share.items() if value >= config.significant_ho_share}
     confused = {}
+    on_pair = {}
+    since = {}
     for name, neighbors in zip(lte["cell_name"], lte["neighbors"], strict=True):
         seen = [pci.get(n) for n in neighbors]
-        confused[name] = float(any(
-            (seen.count(seen[i]) > 1 or seen[i] == pci[name]) and (name, n) in strong
-            for i, n in enumerate(neighbors)
-        ))
+        conflicting = [
+            n for i, n in enumerate(neighbors)
+            if (seen.count(seen[i]) > 1 or seen[i] == pci[name]) and (name, n) in strong
+        ]
+        confused[name] = float(bool(conflicting))
+        rates = [failure[name, n] for n in conflicting if (name, n) in failure.index]
+        on_pair[name] = float(max(rates, default=0.0))
+        since[name] = np.nan
+        if on_pair[name] > config.pair_fail_threshold:
+            since[name] = _failing_since(rel, name, conflicting, end, config.pair_fail_threshold)
     out = pd.DataFrame({"pci_confusion_ho": pd.Series(confused, dtype=float)})
     out["ho_worst_pair_fail"] = worst.reindex(out.index)
+    out["ho_conflict_pair_fail"] = pd.Series(on_pair, dtype=float)
+    out["ho_conflict_fail_since_h"] = pd.Series(since, dtype=float)
     return out
+
+
+def _failing_since(
+    rel: pd.DataFrame, name: str, neighbors: List[str], end: pd.Timestamp, threshold: float
+) -> float:
+    """Hours since the failure rate on these relations rose above `threshold` (CUSUM onset)."""
+    rows = rel[(rel["cell_name"] == name) & rel["neighbor"].isin(neighbors)]
+    hourly = rows.groupby("ts")[["attempts", "successes"]].sum().sort_index()
+    excess = (hourly["attempts"] - hourly["successes"] - threshold * hourly["attempts"]).to_numpy()
+    onset = hourly.index[len(excess) - 1 - int(np.cumsum(excess[::-1]).argmax())]
+    return float((end - onset) / pd.Timedelta(hours=1))
+
+
+def network_load_shift(
+    kpis: pd.DataFrame, ends: Sequence[pd.Timestamp], *, window_hours: int
+) -> Dict[pd.Timestamp, float]:
+    """How far the whole technology's load moved from normal, in sigma, per window end.
+
+    DL PRB deviations before common-mode removal, median over cells for each hour, then the
+    24-hour mean within the window that is furthest from zero. Negative for a holiday.
+    """
+    visible = kpis.loc[kpis["ts"] < max(ends), ["cell_name", "ts", "prb_util_dl"]]
+    z = compute_deviations(visible).z["prb_util_dl"]
+    hourly = z.groupby(level="ts").median().sort_index()
+    out = {}
+    for end in ends:
+        inside = hourly[(hourly.index >= end - pd.Timedelta(hours=window_hours)) & (hourly.index < end)]
+        means = inside.rolling(24, min_periods=12).mean().to_numpy()
+        finite = means[np.isfinite(means)]
+        out[end] = float(finite[np.abs(finite).argmax()]) if len(finite) else np.nan
+    return out
+
+
+def traffic_percentile(kpis: pd.DataFrame, start: pd.Timestamp, *, warmup_days: int) -> pd.Series:
+    """Per cell, the percentile of its warm-up users and DL volume among the given cells.
+
+    Taken from the warm-up only, so that a fault which drives users away does not lower the
+    cell's own priority.
+    """
+    warm = kpis[kpis["ts"] < start + pd.Timedelta(days=warmup_days)]
+    values = warm[["rrc_users_avg", "dl_volume_gb"]]
+    means = values.where(values != GLITCH_SENTINEL).groupby(warm["cell_name"]).mean()
+    return means.rank(pct=True).mean(axis=1)
 
 
 def neighbor_share(cells: pd.DataFrame, affected: pd.Series) -> pd.Series:
@@ -509,6 +569,14 @@ def build_feature_table(
         for tech, df in visible.kpis.items()
     }
 
+    shift = {
+        tech: network_load_shift(df, ends, window_hours=config.window_hours)
+        for tech, df in visible.kpis.items()
+    }
+    traffic = pd.concat([
+        traffic_percentile(df, start, warmup_days=config.warmup_days) for df in visible.kpis.values()
+    ])
+
     tables = []
     with warnings.catch_warnings():
         # Cells with no usable hours in a window give all-NaN slices; their features are NaN.
@@ -524,6 +592,9 @@ def build_feature_table(
                 ],
                 ignore_index=True,
             )
-            tables.append(_context(rows, visible, scores, end, config))
+            table = _context(rows, visible, scores, end, config)
+            table["cm_load_shift"] = table["tech"].map({t: v[end] for t, v in shift.items()})
+            table["traffic_pct"] = table["cell_name"].map(traffic)
+            tables.append(table)
     out = pd.concat(tables, ignore_index=True)
     return out.sort_values(["window_end", "cell_name"]).reset_index(drop=True)
