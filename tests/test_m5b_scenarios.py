@@ -128,3 +128,28 @@ def test_events_do_not_share_cells(resolved, cells):
         touched = {*record["cell_names"], *record["spill_cells"], record["params"].get("target_cell")} - {None}
         assert not touched & seen
         seen |= touched
+
+
+def test_allow_fewer_places_what_fits_instead_of_failing():
+    raw = {
+        "dataset": {"id": "t", "seed": 4, "start": "2024-06-03"},
+        "randomize": {"start_days": [24, 36], "events": [{
+            "type": "handover_decoy", "count": 60, "allow_fewer": True, "select": {"tech": "lte"},
+            "max_cells": 28, "start_hours": [2],
+            "params": {"kind": "x2_fault", "duration_days": 5, "failure_rate": 0.3},
+        }]},
+    }
+    from ran_sim.mixed import resolve
+    placed = resolve(raw).scenarios
+    assert 0 < len(placed) < 60
+    without = {**raw["randomize"]["events"][0]}
+    without.pop("allow_fewer")
+    with pytest.raises(ValueError, match="no cell left"):
+        resolve({**raw, "randomize": {**raw["randomize"], "events": [without]}})
+
+
+def test_m4_mixed_coverage_holes_may_be_fewer_on_a_crowded_topology():
+    import yaml
+    with open("config/scenarios/m4_mixed.yaml") as f:
+        events = yaml.safe_load(f)["randomize"]["events"]
+    assert next(e for e in events if e["type"] == "coverage_hole")["allow_fewer"] is True

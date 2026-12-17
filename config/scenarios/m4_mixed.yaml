@@ -37,6 +37,7 @@ randomize:
     - type: coverage_hole
       count: 8
       unlogged: 2
+      allow_fewer: true # a crowded topology (seed 109) cannot hold all eight; place what fits
       select: {tech: lte}
       start_hours: [1, 2, 3, 4, 5, 7, 8, 9, 10, 11]
       params:
