@@ -171,7 +171,35 @@ Pass marks and metric definitions were [committed before tuning](docs/M5_PROTOCO
 
 The false-alarm rate barely depends on how many faults there are, so precision does: with 5 events per dataset instead of 40, the same rules give 2.17 false episodes per 100 cells per week and an episode precision of 0.38.
 
-[`notebooks/06_rules_detector.ipynb`](notebooks/06_rules_detector.ipynb) has intervals, the multi-label confusion matrix, time to typed, results by event age, and LTE and NR false alarms separately. NR faults come in [Milestone 5b](docs/M5B_PLAN.md).
+[`notebooks/06_rules_detector.ipynb`](notebooks/06_rules_detector.ipynb) has intervals, the multi-label confusion matrix, time to typed, results by event age, and LTE and NR false alarms separately. NR faults are in Milestone 5b, below.
+
+### Milestone 5b: `rules_v2`, NR faults and cross-technology checks
+
+The detector job now scores with [`config/rules_v2.yaml`](config/rules_v2.yaml); `rules_v1` is kept unchanged for comparison. What changed, and why, is in [`docs/M5_DIAGNOSIS.md`](docs/M5_DIAGNOSIS.md) and [`docs/M5B_PLAN.md`](docs/M5B_PLAN.md):
+
+- UL interference evidence from the afternoon hours (12:00-18:00), over 7 days and over 72 hours.
+- A new `watch` status: a weak alert that matches no fault type waits for its 4th consecutive window before it reaches the worklist. Alerts with several KPIs far out together skip the wait.
+- Handover failures on one or two relations with healthy radio on both sides count as a handover cluster; a PCI conflict is support, and the evidence says "no PCI change on record" when there is none. Failures caused by a weak target cell, or towards a whole site, are told apart.
+- The simulator gained NR power control (UE transmit power with open and closed loop, a 23 dBm cap and UL BLER beyond it), NR coverage holes and ducts, co-sited ducts and handover decoys. Healthy columns other than NR UE transmit power are byte-identical to the generator at tag `m5-validated`.
+
+Marks were [committed before tuning](docs/M5B_PROTOCOL.md), tuned on seeds 1-10 (41 of 41 in-sample, [`tune.json`](docs/m5b/tune.json)), frozen, and run once on seeds 101-110 on 40 datasets ([`validate.json`](docs/m5b/validate.json)). **38 of 41 marks pass.**
+
+| Mark | Seeds 101-110 | `rules_v1` | Result |
+|---|---|---|---|
+| False episodes /100 cells/week, healthy (<= 1.30) | 1.26 | 1.74 | pass |
+| Same, NR cells (<= 2.00) | 1.49 | 2.06 | pass |
+| Same, low density (<= 1.30) / precision (>= 0.45) | 1.25 / 0.50 | 1.74 / 0.42 | pass |
+| Same, mixed (<= 1.50) / precision (>= 0.85) | 1.21 / 0.91 | 1.68 / 0.88 | pass |
+| `step_change` median delay to alert (<= 24h) | 25h | 27.5h | **miss** |
+| `interference_drift` median delay to alert (<= 96h) | 125.5h | 103h | **miss** |
+| `interference_drift` detected, events from 2 dB (>= 0.90) | 0.868 | 0.868 | **miss** |
+| `handover_cluster` typed (>= 0.90) | 1.00 | 0.63 | pass |
+| NR duct detected / typed / delay (>= 0.85 / >= 0.60 / <= 120h) | 1.00 / 0.88 / 55h | 1.00 / 0.95 / 52h | pass |
+| NR coverage hole detected / typed / delay (>= 0.90 / >= 0.70 / <= 36h) | 1.00 / 1.00 / 14.5h | 1.00 / 0.82 / 14.5h | pass |
+| Co-sited pairs linked / NR-only faults with LTE anchor listed / FDD cells at ducted sites listed | 0.90 / 0 / 1.6% | | pass |
+| Handover decoys typed as handover (<= 15%) | 8.8% (X2 0/27, target hole 5/30) | | pass |
+
+The other marks (time to worklist per type, precision@10, stadiums, holidays, placebo, routine PCI conflicts) pass; the full table with intervals is in `validate.json`. The three misses are discussed in [`docs/M5B_RESULTS.md`](docs/M5B_RESULTS.md).
 
 ## Development
 
@@ -199,6 +227,7 @@ Milestone 2: Injectors and ground truth ✅
 Milestone 3: Baseline and deviations ✅
 Milestone 4: Feature extraction (two pre-registered pass marks missed, replacements confirmed on seeds 6-10, see above)
 Milestone 5: Rules and severity (17 of 22 pre-registered pass marks, see above)
+Milestone 5b: `rules_v2`, NR faults, cross-technology checks (38 of 41 pre-registered pass marks, see above)
 
 ## Roadmap
 
