@@ -1,0 +1,896 @@
+{
+  "split": "validate",
+  "seeds": [
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110
+  ],
+  "commit": "94fb61d01581b1c78e01c6b4e33085902d576fab",
+  "rules_v2": {
+    "values": {
+      "mixed/precision": 0.9075738125802311,
+      "mixed/true_episodes": 707.0,
+      "mixed/false_episodes": 72.0,
+      "mixed/false_per_100_cells_week": 1.2065859483011439,
+      "mixed/false_per_100_cells_week_lte": 0.97899395489635,
+      "mixed/false_per_100_cells_week_nr": 1.6301369863013697,
+      "mixed/pending_false_per_100_cells_week": 0.7205999413465164,
+      "mixed/detected__interference_drift": 0.6375,
+      "mixed/typed__interference_drift": 0.475,
+      "mixed/delay__interference_drift": 125.5,
+      "mixed/time_to_typed__interference_drift": 136.5,
+      "mixed/detected__congestion": 0.9875,
+      "mixed/typed__congestion": 0.925,
+      "mixed/delay__congestion": 73.0,
+      "mixed/time_to_typed__congestion": 76.0,
+      "mixed/detected__coverage_hole": 1.0,
+      "mixed/typed__coverage_hole": 0.810126582278481,
+      "mixed/delay__coverage_hole": 14.0,
+      "mixed/time_to_typed__coverage_hole": 52.0,
+      "mixed/detected__step_change": 0.975,
+      "mixed/typed__step_change": 0.7875,
+      "mixed/delay__step_change": 25.0,
+      "mixed/time_to_typed__step_change": 51.0,
+      "mixed/detected__handover_cluster": 1.0,
+      "mixed/typed__handover_cluster": 1.0,
+      "mixed/delay__handover_cluster": 10.0,
+      "mixed/time_to_typed__handover_cluster": 35.0,
+      "mixed/stadium_kept_off": 0.9875,
+      "mixed/holiday_share": 0.0022688598979013048,
+      "mixed/precision_at_10": 1.0,
+      "mixed/severity_spearman": 0.16646126216623974,
+      "mixed/watch_false_per_100_cells_week": 0.8881813230550086,
+      "mixed/cause_pending_false_per_100_cells_week": 0.7205999413465164,
+      "mixed/detected__drift_2db": 0.8679245283018868,
+      "mixed/events__drift_2db": 53.0,
+      "mixed/typed__drift_4db": 0.875,
+      "mixed/events__drift_4db": 40.0,
+      "mixed/time_to_worklist__interference_drift": 131.0,
+      "mixed/time_to_worklist__congestion": 75.0,
+      "mixed/time_to_worklist__coverage_hole": 29.0,
+      "mixed/time_to_worklist__step_change": 38.0,
+      "mixed/time_to_worklist__handover_cluster": 27.0,
+      "mixed/placebo_over_limit": -1.0,
+      "nr/detected__duct": 1.0,
+      "nr/typed__duct": 0.8833333333333333,
+      "nr/delay__duct": 55.0,
+      "nr/time_to_worklist__duct": 74.0,
+      "nr/detected__coverage_hole": 1.0,
+      "nr/typed__coverage_hole": 1.0,
+      "nr/delay__coverage_hole": 14.5,
+      "nr/time_to_worklist__coverage_hole": 28.0,
+      "nr/cosited_linked": 0.9,
+      "nr/anchor_listed": 0.0,
+      "nr/fdd_listed": 0.015625,
+      "nr/decoys_typed": 0.08771929824561403,
+      "healthy/precision": 0.0,
+      "healthy/true_episodes": 0.0,
+      "healthy/false_episodes": 92.0,
+      "healthy/false_per_100_cells_week": 1.2602739726027397,
+      "healthy/false_per_100_cells_week_lte": 1.16986301369863,
+      "healthy/false_per_100_cells_week_nr": 1.4863013698630136,
+      "healthy/pending_false_per_100_cells_week": 0.3698630136986301,
+      "healthy/watch_false_per_100_cells_week": 0.8904109589041096,
+      "healthy/cause_pending_false_per_100_cells_week": 0.3698630136986301,
+      "healthy/routine_pci_changes": 0.0,
+      "low/precision": 0.4971751412429379,
+      "low/true_episodes": 88.0,
+      "low/false_episodes": 89.0,
+      "low/false_per_100_cells_week": 1.24835939926461,
+      "low/false_per_100_cells_week_lte": 1.1499624704366176,
+      "low/false_per_100_cells_week_nr": 1.4863013698630136,
+      "low/pending_false_per_100_cells_week": 0.3646892627065153,
+      "low/watch_false_per_100_cells_week": 0.8836701365580948,
+      "low/cause_pending_false_per_100_cells_week": 0.3646892627065153
+    },
+    "details": {
+      "mixed": {
+        "intervals": {
+          "detected__interference_drift": [
+            0.525,
+            0.7375
+          ],
+          "typed__interference_drift": [
+            0.375,
+            0.5875
+          ],
+          "delay__interference_drift": [
+            87.5,
+            154.0
+          ],
+          "detected__congestion": [
+            0.9625,
+            1.0
+          ],
+          "typed__congestion": [
+            0.8625,
+            0.975
+          ],
+          "delay__congestion": [
+            53.0,
+            75.0
+          ],
+          "detected__coverage_hole": [
+            1.0,
+            1.0
+          ],
+          "typed__coverage_hole": [
+            0.7215189873417721,
+            0.8987341772151899
+          ],
+          "delay__coverage_hole": [
+            11.0,
+            16.0
+          ],
+          "detected__step_change": [
+            0.9375,
+            1.0
+          ],
+          "typed__step_change": [
+            0.6875,
+            0.875
+          ],
+          "delay__step_change": [
+            19.0,
+            32.0
+          ],
+          "detected__handover_cluster": [
+            1.0,
+            1.0
+          ],
+          "typed__handover_cluster": [
+            1.0,
+            1.0
+          ],
+          "delay__handover_cluster": [
+            9.0,
+            10.0
+          ],
+          "stadium_kept_off": [
+            0.9625,
+            1.0
+          ],
+          "precision": [
+            0.8745387453874539,
+            0.9372496662216289
+          ],
+          "false_per_100_cells_week": [
+            0.7894989441351508,
+            1.7019349379353907
+          ],
+          "precision_at_10": [
+            1.0,
+            1.0
+          ],
+          "holiday_share": [
+            0.0,
+            0.004530011325028313
+          ]
+        },
+        "placebo": {
+          "outside": 0,
+          "limit": 1
+        },
+        "confusion": {
+          "congestion": {
+            "interference_drift": 0.0,
+            "congestion": 0.925,
+            "coverage_hole": 0.0,
+            "step_change": 0.0,
+            "handover_cluster": 0.0,
+            "no worklist alert": 0.0375
+          },
+          "coverage_hole": {
+            "interference_drift": 0.0,
+            "congestion": 0.0,
+            "coverage_hole": 0.810126582278481,
+            "step_change": 0.9240506329113924,
+            "handover_cluster": 0.0,
+            "no worklist alert": 0.0
+          },
+          "handover_cluster": {
+            "interference_drift": 0.0,
+            "congestion": 0.0,
+            "coverage_hole": 0.0,
+            "step_change": 0.8875,
+            "handover_cluster": 1.0,
+            "no worklist alert": 0.0
+          },
+          "interference_drift": {
+            "interference_drift": 0.475,
+            "congestion": 0.0,
+            "coverage_hole": 0.0,
+            "step_change": 0.0,
+            "handover_cluster": 0.0,
+            "no worklist alert": 0.425
+          },
+          "public_holiday": {
+            "interference_drift": 0.0,
+            "congestion": 0.0,
+            "coverage_hole": 0.0,
+            "step_change": 0.15,
+            "handover_cluster": 0.2,
+            "no worklist alert": 0.55
+          },
+          "stadium_spike": {
+            "interference_drift": 0.0,
+            "congestion": 0.0,
+            "coverage_hole": 0.0,
+            "step_change": 0.0,
+            "handover_cluster": 0.0,
+            "no worklist alert": 1.0
+          },
+          "step_change": {
+            "interference_drift": 0.0,
+            "congestion": 0.0,
+            "coverage_hole": 0.0,
+            "step_change": 0.7875,
+            "handover_cluster": 0.0,
+            "no worklist alert": 0.075
+          }
+        },
+        "by_age": [
+          {
+            "age": "6h",
+            "events": 399,
+            "alert_rate": 0.29022556390977444,
+            "pending": 0.27919799498746867,
+            "negative_alert_rate": 0.00294771018455229
+          },
+          {
+            "age": "24h",
+            "events": 399,
+            "alert_rate": 0.48872180451127817,
+            "pending": 0.05313283208020051,
+            "negative_alert_rate": 0.0026613250297460823
+          },
+          {
+            "age": "72h",
+            "events": 399,
+            "alert_rate": 0.8095238095238095,
+            "pending": 0.017543859649122806,
+            "negative_alert_rate": 0.003232513100934153
+          },
+          {
+            "age": "last",
+            "events": 399,
+            "alert_rate": 0.899749373433584,
+            "pending": 0.002506265664160401,
+            "negative_alert_rate": 0.0037063935090250874
+          }
+        ],
+        "events": {
+          "congestion": 80,
+          "coverage_hole": 79,
+          "handover_cluster": 80,
+          "interference_drift": 80,
+          "public_holiday": 20,
+          "stadium_spike": 80,
+          "step_change": 80
+        }
+      },
+      "nr": {
+        "counts": {
+          "duct": 60,
+          "coverage_hole": 60,
+          "cosited_linked": [
+            27,
+            30
+          ],
+          "anchor_listed": [
+            0,
+            57
+          ],
+          "fdd_listed": [
+            2,
+            128
+          ],
+          "decoys_typed": [
+            5,
+            57
+          ],
+          "decoys_by_kind": {
+            "x2_fault": [
+              0,
+              27
+            ],
+            "target_coverage_hole": [
+              5,
+              30
+            ]
+          }
+        }
+      },
+      "healthy": {
+        "interval": [
+          0.9315068493150684,
+          1.6712328767123288
+        ],
+        "routine_pci_cell_windows_tested": 146000
+      },
+      "low": {
+        "intervals": {
+          "precision": [
+            0.43434343434343436,
+            0.5751633986928104
+          ],
+          "false_per_100_cells_week": [
+            0.9116135559941096,
+            1.6259104447726078
+          ]
+        }
+      }
+    }
+  },
+  "rules_v1": {
+    "values": {
+      "mixed/precision": 0.8806682577565632,
+      "mixed/true_episodes": 738.0,
+      "mixed/false_episodes": 100.0,
+      "mixed/false_per_100_cells_week": 1.675813817084922,
+      "mixed/false_per_100_cells_week_lte": 1.4169649347184012,
+      "mixed/false_per_100_cells_week_nr": 2.1575342465753424,
+      "mixed/pending_false_per_100_cells_week": 0.7205999413465164,
+      "mixed/detected__interference_drift": 0.6625,
+      "mixed/typed__interference_drift": 0.4625,
+      "mixed/delay__interference_drift": 103.0,
+      "mixed/time_to_typed__interference_drift": 131.0,
+      "mixed/detected__congestion": 1.0,
+      "mixed/typed__congestion": 0.925,
+      "mixed/delay__congestion": 75.0,
+      "mixed/time_to_typed__congestion": 76.0,
+      "mixed/detected__coverage_hole": 1.0,
+      "mixed/typed__coverage_hole": 0.810126582278481,
+      "mixed/delay__coverage_hole": 15.0,
+      "mixed/time_to_typed__coverage_hole": 52.0,
+      "mixed/detected__step_change": 0.9875,
+      "mixed/typed__step_change": 0.7875,
+      "mixed/delay__step_change": 27.5,
+      "mixed/time_to_typed__step_change": 51.0,
+      "mixed/detected__handover_cluster": 1.0,
+      "mixed/typed__handover_cluster": 0.625,
+      "mixed/delay__handover_cluster": 9.0,
+      "mixed/time_to_typed__handover_cluster": 39.5,
+      "mixed/stadium_kept_off": 0.9875,
+      "mixed/holiday_share": 0.003403289846851957,
+      "mixed/precision_at_10": 0.99,
+      "mixed/severity_spearman": 0.2179557337736831,
+      "mixed/watch_false_per_100_cells_week": 0.0,
+      "mixed/cause_pending_false_per_100_cells_week": 0.7205999413465164,
+      "mixed/detected__drift_2db": 0.8679245283018868,
+      "mixed/events__drift_2db": 53.0,
+      "mixed/typed__drift_4db": 0.875,
+      "mixed/events__drift_4db": 40.0,
+      "mixed/time_to_worklist__interference_drift": 103.0,
+      "mixed/time_to_worklist__congestion": 75.0,
+      "mixed/time_to_worklist__coverage_hole": 29.0,
+      "mixed/time_to_worklist__step_change": 33.0,
+      "mixed/time_to_worklist__handover_cluster": 27.0,
+      "mixed/placebo_over_limit": -1.0,
+      "nr/detected__duct": 1.0,
+      "nr/typed__duct": 0.95,
+      "nr/delay__duct": 51.5,
+      "nr/time_to_worklist__duct": 56.5,
+      "nr/detected__coverage_hole": 1.0,
+      "nr/typed__coverage_hole": 0.8166666666666667,
+      "nr/delay__coverage_hole": 14.5,
+      "nr/time_to_worklist__coverage_hole": 28.0,
+      "nr/cosited_linked": 0.9,
+      "nr/anchor_listed": 0.0,
+      "nr/fdd_listed": 0.03125,
+      "nr/decoys_typed": 0.0,
+      "healthy/precision": 0.0,
+      "healthy/true_episodes": 0.0,
+      "healthy/false_episodes": 127.0,
+      "healthy/false_per_100_cells_week": 1.7397260273972603,
+      "healthy/false_per_100_cells_week_lte": 1.6109589041095889,
+      "healthy/false_per_100_cells_week_nr": 2.0616438356164384,
+      "healthy/pending_false_per_100_cells_week": 0.3698630136986301,
+      "healthy/watch_false_per_100_cells_week": 0.0,
+      "healthy/cause_pending_false_per_100_cells_week": 0.3698630136986301,
+      "healthy/routine_pci_changes": 0.0,
+      "low/precision": 0.4232558139534884,
+      "low/true_episodes": 91.0,
+      "low/false_episodes": 124.0,
+      "low/false_per_100_cells_week": 1.7392872529079961,
+      "low/false_per_100_cells_week_lte": 1.6059820707821728,
+      "low/false_per_100_cells_week_nr": 2.0616438356164384,
+      "low/pending_false_per_100_cells_week": 0.37871577281061203,
+      "low/watch_false_per_100_cells_week": 0.0,
+      "low/cause_pending_false_per_100_cells_week": 0.37871577281061203
+    },
+    "details": {
+      "mixed": {
+        "intervals": {
+          "detected__interference_drift": [
+            0.55,
+            0.7625
+          ],
+          "typed__interference_drift": [
+            0.3625,
+            0.575
+          ],
+          "delay__interference_drift": [
+            80.0,
+            145.5
+          ],
+          "detected__congestion": [
+            1.0,
+            1.0
+          ],
+          "typed__congestion": [
+            0.8625,
+            0.975
+          ],
+          "delay__congestion": [
+            53.0,
+            75.5
+          ],
+          "detected__coverage_hole": [
+            1.0,
+            1.0
+          ],
+          "typed__coverage_hole": [
+            0.7215189873417721,
+            0.8987341772151899
+          ],
+          "delay__coverage_hole": [
+            13.0,
+            21.0
+          ],
+          "detected__step_change": [
+            0.9625,
+            1.0
+          ],
+          "typed__step_change": [
+            0.6875,
+            0.875
+          ],
+          "delay__step_change": [
+            21.5,
+            34.5
+          ],
+          "detected__handover_cluster": [
+            1.0,
+            1.0
+          ],
+          "typed__handover_cluster": [
+            0.525,
+            0.7375
+          ],
+          "delay__handover_cluster": [
+            9.0,
+            10.0
+          ],
+          "stadium_kept_off": [
+            0.9625,
+            1.0
+          ],
+          "precision": [
+            0.842603550295858,
+            0.9165628891656289
+          ],
+          "false_per_100_cells_week": [
+            1.1265575739378473,
+            2.2878955059195416
+          ],
+          "precision_at_10": [
+            0.97,
+            1.0
+          ],
+          "holiday_share": [
+            0.0,
+            0.007336343115124154
+          ]
+        },
+        "placebo": {
+          "outside": 0,
+          "limit": 1
+        },
+        "confusion": {
+          "congestion": {
+            "interference_drift": 0.0,
+            "congestion": 0.925,
+            "coverage_hole": 0.0,
+            "step_change": 0.0,
+            "handover_cluster": 0.0,
+            "no worklist alert": 0.0375
+          },
+          "coverage_hole": {
+            "interference_drift": 0.0,
+            "congestion": 0.0,
+            "coverage_hole": 0.810126582278481,
+            "step_change": 0.9240506329113924,
+            "handover_cluster": 0.0,
+            "no worklist alert": 0.0
+          },
+          "handover_cluster": {
+            "interference_drift": 0.0,
+            "congestion": 0.0,
+            "coverage_hole": 0.0,
+            "step_change": 0.8875,
+            "handover_cluster": 0.625,
+            "no worklist alert": 0.0
+          },
+          "interference_drift": {
+            "interference_drift": 0.4625,
+            "congestion": 0.0,
+            "coverage_hole": 0.0,
+            "step_change": 0.0,
+            "handover_cluster": 0.0,
+            "no worklist alert": 0.5
+          },
+          "public_holiday": {
+            "interference_drift": 0.0,
+            "congestion": 0.0,
+            "coverage_hole": 0.0,
+            "step_change": 0.15,
+            "handover_cluster": 0.15,
+            "no worklist alert": 0.45
+          },
+          "stadium_spike": {
+            "interference_drift": 0.0,
+            "congestion": 0.0,
+            "coverage_hole": 0.0,
+            "step_change": 0.0,
+            "handover_cluster": 0.0,
+            "no worklist alert": 1.0
+          },
+          "step_change": {
+            "interference_drift": 0.0,
+            "congestion": 0.0,
+            "coverage_hole": 0.0,
+            "step_change": 0.7875,
+            "handover_cluster": 0.0,
+            "no worklist alert": 0.0625
+          }
+        },
+        "by_age": [
+          {
+            "age": "6h",
+            "events": 399,
+            "alert_rate": 0.27017543859649124,
+            "pending": 0.26165413533834586,
+            "negative_alert_rate": 0.003021284271284271
+          },
+          {
+            "age": "24h",
+            "events": 399,
+            "alert_rate": 0.4350877192982456,
+            "pending": 0.04711779448621554,
+            "negative_alert_rate": 0.002683476367686894
+          },
+          {
+            "age": "72h",
+            "events": 399,
+            "alert_rate": 0.8120300751879699,
+            "pending": 0.017543859649122806,
+            "negative_alert_rate": 0.0034382040960988327
+          },
+          {
+            "age": "last",
+            "events": 399,
+            "alert_rate": 0.8822055137844611,
+            "pending": 0.002506265664160401,
+            "negative_alert_rate": 0.003913666742614111
+          }
+        ],
+        "events": {
+          "congestion": 80,
+          "coverage_hole": 79,
+          "handover_cluster": 80,
+          "interference_drift": 80,
+          "public_holiday": 20,
+          "stadium_spike": 80,
+          "step_change": 80
+        }
+      },
+      "nr": {
+        "counts": {
+          "duct": 60,
+          "coverage_hole": 60,
+          "cosited_linked": [
+            27,
+            30
+          ],
+          "anchor_listed": [
+            0,
+            57
+          ],
+          "fdd_listed": [
+            4,
+            128
+          ],
+          "decoys_typed": [
+            0,
+            57
+          ],
+          "decoys_by_kind": {
+            "x2_fault": [
+              0,
+              27
+            ],
+            "target_coverage_hole": [
+              0,
+              30
+            ]
+          }
+        }
+      },
+      "healthy": {
+        "interval": [
+          1.356164383561644,
+          2.2054794520547945
+        ],
+        "routine_pci_cell_windows_tested": 146000
+      },
+      "low": {
+        "intervals": {
+          "precision": [
+            0.37142857142857144,
+            0.4854368932038835
+          ],
+          "false_per_100_cells_week": [
+            1.3601081676598727,
+            2.1455938697318007
+          ]
+        }
+      }
+    }
+  },
+  "marks": [
+    {
+      "metric": "healthy/false_per_100_cells_week",
+      "value": 1.2602739726027397,
+      "mark": "<= 1.3",
+      "passes": true
+    },
+    {
+      "metric": "healthy/false_per_100_cells_week_nr",
+      "value": 1.4863013698630136,
+      "mark": "<= 2",
+      "passes": true
+    },
+    {
+      "metric": "low/false_per_100_cells_week",
+      "value": 1.24835939926461,
+      "mark": "<= 1.3",
+      "passes": true
+    },
+    {
+      "metric": "low/precision",
+      "value": 0.4971751412429379,
+      "mark": ">= 0.45",
+      "passes": true
+    },
+    {
+      "metric": "mixed/false_per_100_cells_week",
+      "value": 1.2065859483011439,
+      "mark": "<= 1.5",
+      "passes": true
+    },
+    {
+      "metric": "mixed/precision",
+      "value": 0.9075738125802311,
+      "mark": ">= 0.85",
+      "passes": true
+    },
+    {
+      "metric": "mixed/detected__step_change",
+      "value": 0.975,
+      "mark": ">= 0.9",
+      "passes": true
+    },
+    {
+      "metric": "mixed/typed__step_change",
+      "value": 0.7875,
+      "mark": ">= 0.75",
+      "passes": true
+    },
+    {
+      "metric": "mixed/delay__step_change",
+      "value": 25.0,
+      "mark": "<= 24",
+      "passes": false
+    },
+    {
+      "metric": "mixed/time_to_worklist__step_change",
+      "value": 38.0,
+      "mark": "<= 42",
+      "passes": true
+    },
+    {
+      "metric": "mixed/detected__coverage_hole",
+      "value": 1.0,
+      "mark": ">= 0.95",
+      "passes": true
+    },
+    {
+      "metric": "mixed/typed__coverage_hole",
+      "value": 0.810126582278481,
+      "mark": ">= 0.8",
+      "passes": true
+    },
+    {
+      "metric": "mixed/delay__coverage_hole",
+      "value": 14.0,
+      "mark": "<= 24",
+      "passes": true
+    },
+    {
+      "metric": "mixed/time_to_worklist__coverage_hole",
+      "value": 29.0,
+      "mark": "<= 36",
+      "passes": true
+    },
+    {
+      "metric": "mixed/detected__handover_cluster",
+      "value": 1.0,
+      "mark": ">= 0.85",
+      "passes": true
+    },
+    {
+      "metric": "mixed/typed__handover_cluster",
+      "value": 1.0,
+      "mark": ">= 0.9",
+      "passes": true
+    },
+    {
+      "metric": "mixed/delay__handover_cluster",
+      "value": 10.0,
+      "mark": "<= 24",
+      "passes": true
+    },
+    {
+      "metric": "mixed/time_to_worklist__handover_cluster",
+      "value": 27.0,
+      "mark": "<= 36",
+      "passes": true
+    },
+    {
+      "metric": "mixed/detected__congestion",
+      "value": 0.9875,
+      "mark": ">= 0.9",
+      "passes": true
+    },
+    {
+      "metric": "mixed/typed__congestion",
+      "value": 0.925,
+      "mark": ">= 0.8",
+      "passes": true
+    },
+    {
+      "metric": "mixed/delay__congestion",
+      "value": 73.0,
+      "mark": "<= 96",
+      "passes": true
+    },
+    {
+      "metric": "mixed/time_to_worklist__congestion",
+      "value": 75.0,
+      "mark": "<= 96",
+      "passes": true
+    },
+    {
+      "metric": "mixed/delay__interference_drift",
+      "value": 125.5,
+      "mark": "<= 96",
+      "passes": false
+    },
+    {
+      "metric": "mixed/time_to_worklist__interference_drift",
+      "value": 131.0,
+      "mark": "<= 132",
+      "passes": true
+    },
+    {
+      "metric": "mixed/detected__drift_2db",
+      "value": 0.8679245283018868,
+      "mark": ">= 0.9",
+      "passes": false
+    },
+    {
+      "metric": "mixed/typed__drift_4db",
+      "value": 0.875,
+      "mark": ">= 0.75",
+      "passes": true
+    },
+    {
+      "metric": "mixed/precision_at_10",
+      "value": 1.0,
+      "mark": ">= 0.8",
+      "passes": true
+    },
+    {
+      "metric": "mixed/stadium_kept_off",
+      "value": 0.9875,
+      "mark": ">= 0.9",
+      "passes": true
+    },
+    {
+      "metric": "mixed/holiday_share",
+      "value": 0.0022688598979013048,
+      "mark": "<= 0.01",
+      "passes": true
+    },
+    {
+      "metric": "mixed/placebo_over_limit",
+      "value": -1.0,
+      "mark": "<= 0",
+      "passes": true
+    },
+    {
+      "metric": "nr/detected__duct",
+      "value": 1.0,
+      "mark": ">= 0.85",
+      "passes": true
+    },
+    {
+      "metric": "nr/typed__duct",
+      "value": 0.8833333333333333,
+      "mark": ">= 0.6",
+      "passes": true
+    },
+    {
+      "metric": "nr/delay__duct",
+      "value": 55.0,
+      "mark": "<= 120",
+      "passes": true
+    },
+    {
+      "metric": "nr/detected__coverage_hole",
+      "value": 1.0,
+      "mark": ">= 0.9",
+      "passes": true
+    },
+    {
+      "metric": "nr/typed__coverage_hole",
+      "value": 1.0,
+      "mark": ">= 0.7",
+      "passes": true
+    },
+    {
+      "metric": "nr/delay__coverage_hole",
+      "value": 14.5,
+      "mark": "<= 36",
+      "passes": true
+    },
+    {
+      "metric": "nr/cosited_linked",
+      "value": 0.9,
+      "mark": ">= 0.7",
+      "passes": true
+    },
+    {
+      "metric": "nr/anchor_listed",
+      "value": 0.0,
+      "mark": "<= 0.1",
+      "passes": true
+    },
+    {
+      "metric": "nr/fdd_listed",
+      "value": 0.015625,
+      "mark": "<= 0.05",
+      "passes": true
+    },
+    {
+      "metric": "nr/decoys_typed",
+      "value": 0.08771929824561403,
+      "mark": "<= 0.15",
+      "passes": true
+    },
+    {
+      "metric": "healthy/routine_pci_changes",
+      "value": 0.0,
+      "mark": "<= 0",
+      "passes": true
+    }
+  ]
+}
