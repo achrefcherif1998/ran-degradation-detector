@@ -190,7 +190,7 @@ def test_baselines_are_stored_per_cell_and_kpi_on_the_hourly_grid(dataset: Any) 
     seen = (ends[-1] - pd.Timestamp(spec.dataset.start)) / pd.Timedelta(hours=1)
     hours = int(-(-seen // 24) * 24)  # the data the run saw, on a grid of whole days
     assert len(median) == len(mad) == hours
-    assert doc["start"] == spec.dataset.start and doc["tech"] == "lte"
+    assert pd.Timestamp(doc["start"]) == pd.Timestamp(spec.dataset.start) and doc["tech"] == "lte"
     assert np.isnan(median[:24 * 14]).all() and np.isfinite(median[-24:]).all()  # no history, then a band
     assert (mad[np.isfinite(mad)] > 0).all()
 
