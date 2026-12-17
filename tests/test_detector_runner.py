@@ -9,7 +9,7 @@ from pymongo import MongoClient
 
 from ran_detect import runner
 from ran_detect.features import window_ends
-from ran_detect.rules import TYPES, load_rules
+from ran_detect.rules import TYPES, load_rules, score_table
 from ran_eval.feature_dataset import build_inputs
 from ran_sim.generator import generate_dataset
 from ran_sim.scenarios import load_scenario_file
@@ -145,3 +145,60 @@ def test_unknown_dataset(dataset: Any) -> None:
     db, _ = dataset
     with pytest.raises(LookupError, match="no dataset 'nope'"):
         runner.load_inputs(db, "nope")
+
+
+# --- the stored baseline band (Milestone 6) ---
+
+
+def test_storing_baselines_leaves_every_detection_column_unchanged(dataset: Any) -> None:
+    """The band is written next to the detections; no score may move because of it."""
+    from ran_detect.features import build_feature_table, load_feature_config
+
+    db, spec = dataset
+    ends = window_ends(pd.Timestamp(spec.dataset.start))[44:46]
+    rules = load_rules()
+    inputs, start = runner.load_inputs(NoGroundTruth(db), spec.dataset.id)
+    config = load_feature_config()
+
+    plain = build_feature_table(inputs, start, ends=ends, config=config)
+    sink: dict[str, Any] = {}
+    with_sink = build_feature_table(inputs, start, ends=ends, config=config, baseline_out=sink)
+    pd.testing.assert_frame_equal(plain, with_sink, check_exact=True)  # every column, every row
+    assert set(sink) == {"lte", "nr"}
+
+    before = score_table(plain, rules)
+    pd.testing.assert_frame_equal(before, score_table(with_sink, rules), check_exact=True)
+    expected = runner.detection_documents(
+        before, inputs.cells, dataset_id=spec.dataset.id, scorer=rules.scorer, window_hours=config.window_hours
+    )
+    runner.run(NoGroundTruth(db), spec.dataset.id, rules, ends=ends)
+    stored = list(db.detections.find({"dataset_id": spec.dataset.id, "scorer": rules.scorer}).sort("_id"))
+    assert stored == sorted(expected, key=lambda d: d["_id"])  # whole documents, field by field
+
+
+def test_baselines_are_stored_per_cell_and_kpi_on_the_hourly_grid(dataset: Any) -> None:
+    import numpy as np
+
+    db, spec = dataset
+    runner.run(NoGroundTruth(db), spec.dataset.id, load_rules(), ends=window_ends(pd.Timestamp(spec.dataset.start))[44:46])
+    docs = list(db.baselines.find({"dataset_id": spec.dataset.id, "cell_name": {"$regex": "^4G_"}, "kpi": "rsrp_avg"}))
+    assert len(docs) == db.cells_lte.count_documents({"dataset_id": spec.dataset.id})
+    doc = docs[0]
+    median = np.frombuffer(doc["median"], dtype=np.float32)
+    mad = np.frombuffer(doc["mad"], dtype=np.float32)
+    ends = window_ends(pd.Timestamp(spec.dataset.start))[44:46]
+    seen = (ends[-1] - pd.Timestamp(spec.dataset.start)) / pd.Timedelta(hours=1)
+    hours = int(-(-seen // 24) * 24)  # the data the run saw, on a grid of whole days
+    assert len(median) == len(mad) == hours
+    assert doc["start"] == spec.dataset.start and doc["tech"] == "lte"
+    assert np.isnan(median[:24 * 14]).all() and np.isfinite(median[-24:]).all()  # no history, then a band
+    assert (mad[np.isfinite(mad)] > 0).all()
+
+
+def test_baselines_are_replaced_on_a_rerun(dataset: Any) -> None:
+    db, spec = dataset
+    ends = window_ends(pd.Timestamp(spec.dataset.start))[44:46]
+    runner.run(NoGroundTruth(db), spec.dataset.id, load_rules(), ends=ends)
+    first = db.baselines.count_documents({"dataset_id": spec.dataset.id})
+    runner.run(NoGroundTruth(db), spec.dataset.id, load_rules(), ends=ends)
+    assert db.baselines.count_documents({"dataset_id": spec.dataset.id}) == first > 0

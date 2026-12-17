@@ -5,11 +5,48 @@ and it reads only the `dataset` block of the stored scenario configuration.
 """
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+import numpy as np
 import pandas as pd
+from bson import Binary
 from pymongo import ReplaceOne
 
+from .baseline import Deviations
 from .features import Inputs, build_feature_table, load_feature_config
 from .rules import TYPES, RulesConfig, score_table
+
+# KPIs whose baseline the dashboard draws. A band is stored only for these, per cell.
+DISPLAY_KPIS = (
+    "rsrp_avg", "sinr_dl_avg", "sinr_ul_pusch", "ul_interference_dbm", "cqi_avg", "ul_bler",
+    "ue_tx_power_avg_dbm", "prb_util_dl", "rrc_users_avg", "user_dl_tput_mbps", "erab_drop_rate",
+    "ho_intra_sr", "sgnb_addition_sr", "scg_drop_rate",
+)
+
+
+def baseline_documents(
+    baselines: Mapping[str, Deviations], *, dataset_id: str, start: pd.Timestamp
+) -> List[Dict[str, Any]]:
+    """One document per cell and display KPI: the hourly rolling median and MAD the detector used.
+
+    Both arrays are float32, little-endian, one value per hour from `start`; NaN where the
+    baseline had too little history. The band shown is median +- 3 x 1.4826 x MAD, as scored.
+    """
+    out = []
+    for tech, dev in baselines.items():
+        kpis = [k for k in DISPLAY_KPIS if k in dev.median.columns]
+        index = dev.median.index
+        names = index.get_level_values("cell_name")
+        for name in pd.unique(names):
+            rows = np.asarray(names == name)
+            first = index[rows][0][1]
+            for kpi in kpis:
+                out.append({
+                    "_id": f"{dataset_id}|{name}|{kpi}",
+                    "dataset_id": dataset_id, "tech": tech, "cell_name": name, "kpi": kpi,
+                    "start": first.to_pydatetime(),
+                    "median": Binary(dev.median[kpi].to_numpy()[rows].astype("<f4").tobytes()),
+                    "mad": Binary(dev.mad[kpi].to_numpy()[rows].astype("<f4").tobytes()),
+                })
+    return out
 
 
 def load_inputs(db: Any, dataset_id: str) -> Tuple[Inputs, pd.Timestamp]:
@@ -99,7 +136,9 @@ def run(
     """Score the dataset and make `detections` match the result. Returns the number stored."""
     inputs, start = load_inputs(db, dataset_id)
     config = load_feature_config()
-    scored = score_table(build_feature_table(inputs, start, ends=ends, config=config), rules)
+    stored: Dict[str, Deviations] = {}
+    table = build_feature_table(inputs, start, ends=ends, config=config, baseline_out=stored)
+    scored = score_table(table, rules)
     documents = detection_documents(
         scored, inputs.cells, dataset_id=dataset_id, scorer=rules.scorer, window_hours=config.window_hours
     )
@@ -112,4 +151,10 @@ def run(
         "_id": {"$nin": [d["_id"] for d in documents]},
     })
     db.detections.create_index([("dataset_id", 1), ("window.end", 1)])
+    # The band is the same for every scorer, so a rerun simply replaces it.
+    bands = baseline_documents(stored, dataset_id=dataset_id, start=start)
+    db.baselines.delete_many({"dataset_id": dataset_id})
+    if bands:
+        db.baselines.insert_many(bands, ordered=False)
+    db.baselines.create_index([("dataset_id", 1), ("cell_name", 1), ("kpi", 1)])
     return len(documents)

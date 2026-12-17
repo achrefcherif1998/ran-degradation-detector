@@ -15,7 +15,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict
 from scipy.stats import rankdata
 
-from .baseline import GLITCH_SENTINEL, BaselineConfig, compute_deviations, load_config
+from .baseline import GLITCH_SENTINEL, BaselineConfig, Deviations, compute_deviations, load_config
 from .flags import CausalDeviations, FlagConfig, causal_deviations
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "features.yaml"
@@ -90,6 +90,7 @@ class _Scores:
     z: np.ndarray
     frozen: np.ndarray
     raw: Dict[str, np.ndarray]  # a few raw KPIs, shape (cells, hours)
+    baseline: Optional[Deviations] = None  # the rolling median and MAD, only when asked for
 
 
 def _with_aggregates(
@@ -114,7 +115,8 @@ def _with_aggregates(
 
 
 def _score(
-    df: pd.DataFrame, cells: pd.DataFrame, start: pd.Timestamp, config: FeatureConfig
+    df: pd.DataFrame, cells: pd.DataFrame, start: pd.Timestamp, config: FeatureConfig,
+    *, keep_baseline: bool = False,
 ) -> _Scores:
     frame, baseline = _with_aggregates(df, config, load_config())
     result: CausalDeviations = causal_deviations(
@@ -136,6 +138,7 @@ def _score(
         z=result.rolling.z.to_numpy().reshape(shape),
         frozen=result.frozen.z[kpis].to_numpy().reshape(shape),
         raw=raw,
+        baseline=result.rolling if keep_baseline else None,
     )
 
 
@@ -666,16 +669,26 @@ def build_feature_table(
     *,
     ends: Optional[Sequence[pd.Timestamp]] = None,
     config: Optional[FeatureConfig] = None,
+    baseline_out: Optional[Dict[str, Deviations]] = None,
 ) -> pd.DataFrame:
-    """Feature rows for every cell at every window end, sorted by window end and cell."""
+    """Feature rows for every cell at every window end, sorted by window end and cell.
+
+    baseline_out: if given, filled with the rolling baseline (median and MAD) each technology was
+    scored against. Asking for it changes no feature.
+    """
     config = config or load_feature_config()
     ends = list(ends) if ends is not None else window_ends(start, config=config)
     # Scores are causal, so they can be computed once, on data cut at the last window end.
     visible = _cut(inputs, max(ends))
     scores = {
-        tech: _score(df, inputs.cells.query("tech == @tech"), start, config)
+        tech: _score(df, inputs.cells.query("tech == @tech"), start, config,
+                     keep_baseline=baseline_out is not None)
         for tech, df in visible.kpis.items()
     }
+    if baseline_out is not None:
+        for tech, s in scores.items():
+            assert s.baseline is not None
+            baseline_out[tech] = s.baseline
 
     shift = {
         tech: network_load_shift(df, ends, window_hours=config.window_hours)
