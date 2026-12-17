@@ -41,6 +41,6 @@ mypy .
 
 ## Documentation Requirements
 
-- Every PR must include a screenshot of the dashboard showing the change
+- From Milestone 6 on (when the dashboard exists), every PR must include a screenshot of the dashboard showing the change
 - Update README with new features and usage examples
 - Keep documentation in sync with code changes
