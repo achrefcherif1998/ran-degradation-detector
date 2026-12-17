@@ -173,9 +173,11 @@ class TestRulesV2Config:
         assert rules.scorer == "rules_v2" and rules.watch is not None
         assert rules.watch.windows in (3, 4) and not rules.static_features
 
-    def test_holiday_clause_does_not_apply_to_a_long_run_of_bad_hours(self):
+    def test_holiday_clause_does_not_apply_to_a_large_multi_kpi_shift(self):
         clause = {"cm_load_shift": -5.0, "duration_h": 30.0, "recovered": 0.0,
                   "z_med__ul_interference_dbm": 0.0, "ho_isolated_fail": 0.0}
-        short = score_table(relation_row(**clause, longest_run_h=6.0), load_rules(V2))
-        long = score_table(relation_row(**clause, longest_run_h=20.0), load_rules(V2))
-        assert short["hidden"].iloc[0] and not long["hidden"].iloc[0]
+        # A long run of bad hours on load KPIs is what a holiday looks like; several KPIs far out
+        # together is not.
+        load = score_table(relation_row(**clause, longest_run_h=16.0, multi3_5s_h=0.0), load_rules(V2))
+        fault = score_table(relation_row(**clause, longest_run_h=16.0, multi3_5s_h=6.0), load_rules(V2))
+        assert load["hidden"].iloc[0] and not fault["hidden"].iloc[0]

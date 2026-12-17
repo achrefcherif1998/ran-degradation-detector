@@ -37,7 +37,7 @@ watch:
   windows: 4
   fast:
     - {feature: multi3_5s_h, ramp: [0, 3]}
-    - {feature: multi2_3s_h, ramp: [0, 12]}
+    - {feature: multi2_5s_h, ramp: [0, 6]}
 
 benign:
   cutoff: 0.5
@@ -52,7 +52,7 @@ benign:
       all:
         - {feature: cm_load_shift, ramp: [2, 4], abs: true}
         - {feature: duration_h, ramp: [60, 40]}
-        - {feature: longest_run_h, ramp: [16, 11]}
+        - {feature: multi3_5s_h, ramp: [3, 1]}
         - {feature: [z_med__rsrp_avg, z_med__ss_rsrp_avg], ramp: [2, 1], abs: true}
         - {feature: z_med__ul_interference_dbm, ramp: [2.5, 1.5]}
         - {feature: ho_isolated_fail, ramp: [0.10, 0.05], missing: 1}
@@ -128,7 +128,7 @@ types:
       - {feature: ho_isolated_fail, ramp: [0.10, 0.18], text: "handovers failing on one or two neighbor relations ({value:.0%})"}
       - {feature: z_med__rsrp_avg, ramp: [2, 1], abs: true, missing: 1, text: "own RSRP within normal"}
       - {feature: z_med__sinr_dl_avg, ramp: [2, 1], abs: true, missing: 1, text: "own DL SINR within normal"}
-      - {feature: ho_target_radio_z, ramp: [2.5, 1.5], missing: 1, text: "target cell RSRP within normal"}
+      - {feature: ho_target_radio_z, ramp: [2.0, 1.0], missing: 1, text: "target cell RSRP within normal"}
       - {feature: ho_target_site_fail_share, ramp: [0.95, 0.75], missing: 1, text: "other relations towards the target site working"}
     support:
       - {feature: ho_isolated_fail, ramp: [0.10, 0.25], weight: 2, text: "pair failure rate {value:.0%}"}

@@ -46,7 +46,7 @@ ground_truth      scenario_type, tech, cell_names[], start, end, severity, label
 detections        see below
 ```
 
-`detections` document: `dataset_id`, `tech`, `cell_name`, `window{start,end}`, `severity`, `scores{interference_drift, congestion, coverage_hole, step_change, handover_cluster}`, `benign_likelihood`, `evidence[]` (strings), `also_affects[]` (same-site other-technology cells), `scorer` (`rules_v1` or `ml_v1`).
+`detections` document: `dataset_id`, `tech`, `cell_name`, `window{start,end}`, `severity`, `scores{interference_drift, congestion, coverage_hole, step_change, handover_cluster}`, `benign_likelihood`, `evidence[]` (strings), `also_affects[]` (same-site other-technology cells), `scorer` (`rules_v1`, `rules_v2` or `ml_v1`), `status` (`cause_pending`, `watch` or `typed`; `watch` is a weak alert that matches no type yet and is not on the worklist).
 
 Use MongoDB 7 time-series collections for KPI data (`timeField: ts`, `metaField: meta`), with an index on `meta.dataset_id`.
 
@@ -156,7 +156,7 @@ Layer 3, rules. Each evidence item is a soft ramp in [0, 1] (for example 0 at 2 
 ```
 score = gate * clip( sum(w_i * e_i) / sum(w_i) - sum(p_j * c_j), 0, 1 )
 ```
-`gate` = minimum of must-have evidence; `e_i` supporting; `c_j` contradicting with penalty `p_j`. All weights, ramps and gates live in `config/rules_v1.yaml`.
+`gate` = minimum of must-have evidence; `e_i` supporting; `c_j` contradicting with penalty `p_j`. All weights, ramps and gates live in `config/rules_v2.yaml` (`rules_v1.yaml` is kept as the Milestone 5 reference).
 
 | Type | Must have | Supports | Contradicts |
 |---|---|---|---|
@@ -200,7 +200,7 @@ ran-degradation-detector/
 |-- docker-compose.yml
 |-- .github/workflows/ci.yml
 |-- CLAUDE.md
-|-- config/ { topology.yaml, rules_v1.yaml, scenarios/ }
+|-- config/ { topology.yaml, rules_v1.yaml, rules_v2.yaml, scenarios/ }
 |-- src/ { ran_sim/, ran_detect/, ran_api/, ran_eval/ }
 |-- dashboard/
 |-- notebooks/

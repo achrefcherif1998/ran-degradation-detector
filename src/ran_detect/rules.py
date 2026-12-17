@@ -16,6 +16,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 TYPES = ["interference_drift", "congestion", "coverage_hole", "step_change", "handover_cluster"]
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "rules_v1.yaml"
+# What the detector job scores with unless told otherwise. v1 stays the reference for Milestone 5.
+DETECTOR_CONFIG_PATH = DEFAULT_CONFIG_PATH.with_name("rules_v2.yaml")
 
 
 class _Strict(BaseModel):

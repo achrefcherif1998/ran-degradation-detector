@@ -6,7 +6,7 @@ import time
 
 from pymongo import MongoClient
 
-from .rules import DEFAULT_CONFIG_PATH, load_rules
+from .rules import DETECTOR_CONFIG_PATH, load_rules
 from .runner import run
 
 
@@ -22,7 +22,7 @@ def main() -> None:
         ),
     )
     job.add_argument("--database", default="ran", help="MongoDB database name")
-    job.add_argument("--rules", default=DEFAULT_CONFIG_PATH, help="Rules YAML file")
+    job.add_argument("--rules", default=DETECTOR_CONFIG_PATH, help="Rules YAML file")
     args = parser.parse_args()
 
     client: MongoClient = MongoClient(args.mongo_uri)
