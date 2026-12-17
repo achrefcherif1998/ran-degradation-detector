@@ -50,7 +50,7 @@
 
 ## Milestone 4 Decisions
 - **Held-out seeds**: Dataset seeds 1001-1030 are the frozen held-out set for the Milestone 7 evaluation. They must not be generated, inspected or evaluated before then. `src/ran_sim/seeds.py` refuses them in topology generation, scenario loading and event-level evaluation unless `RAN_ALLOW_HELDOUT_SEEDS=1` is set; only the final evaluation run should set it. The guard applies to dataset seeds, not per-cell noise seeds.
-- **Seeds 21-50 are retired as held-out**: SPEC section 9 names them as the test set, but seed 42 was the development seed for Milestones 1-3 and the change-log precision of seeds 21-30 was measured while planning Milestone 4. SPEC is left as copied; the range above replaces it.
+- **Seeds 21-50 are retired as held-out**: SPEC section 9 originally named them as the test set, but seed 42 was the development seed for Milestones 1-3 and the change-log precision of seeds 21-30 was measured while planning Milestone 4. SPEC section 9 now names the range above, and also carries the date-matched negatives rule for placebo checks and evaluation.
 - **Development seeds**: Features were developed on seeds 1-5 and confirmed on seeds 6-10 (`docs/M4_CONFIRMATION_PROTOCOL.md`).
 - **Flags for baseline exclusion**: A cell-day is flagged when any of the low-noise KPIs in `config/features.yaml` has at least 3 hours beyond 3 sigma against a baseline frozen at the end of warm-up. A rolling baseline cannot do this job, because it learns a slow ramp before the ramp is large enough to flag. A day's flag uses only that day and earlier ones.
 - **Flag expiry**: Once an episode (flagged days with gaps of at most 2 days) reaches 14 flagged days, its days are admitted to the rolling baseline from the next day, so a permanent re-parameterisation becomes the new normal. Scores against the frozen reference are kept as separate features (`frz_*`) and do not expire.
@@ -62,7 +62,7 @@
 
 ## Deviations from SPEC.md
 
-SPEC sections 7-9 are copied unchanged from the original `AGENT_PROMPT.md`. Where the implementation differs:
+SPEC sections 7-9 are copied from the original `AGENT_PROMPT.md`; the only edits are the held-out range and the date-matched negatives rule in section 9. Where the implementation differs:
 
 - **Pooled MAD** (section 8, layer 1). The spec reads as median and MAD per hour x day-type bucket. The median is per bucket; the MAD is pooled over +-2 hours and both day types, with small-sample corrections and a per-KPI floor. A weekend bucket has about 6 samples, and a MAD from 6 samples put ~5% of healthy cell-hours beyond 3 sigma.
 - **Common mode for UL link quality** (section 8, layer 1). The spec subtracts the median per technology and area type. For `ul_interference_dbm`, `sinr_ul_pusch`, `ul_mcs_avg` and `ul_bler` the median of the other three area types' medians is subtracted instead: 28 of the 70 coastal LTE cells are TDD, and with a duct on all of them the area median removed 28% of the signal and pushed the healthy FDD cells to -0.53 sigma. Grouping by duplex mode removes all of it, because the duct is then the group median.

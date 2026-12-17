@@ -178,7 +178,9 @@ Calibration: isotonic regression against ground truth, reliability curve and Bri
 
 Metrics: event recall per type; precision and false alarms per 100 cells per week; detection delay in hours; precision@10 on weekly top-10 and Spearman correlation of severity with injected severity; per-type precision/recall with a multi-label confusion matrix; share of benign events kept off the worklist; reliability curve and Brier score.
 
-Protocol: dev set of 20 datasets (seeds 1-20) for tuning rules only; frozen held-out test set of 30 datasets (seeds 21-50) with different parameter ranges and a second traffic/noise model (different diurnal shape, heavier-tailed noise) that rules were never tuned on; stress tests (overlapping scenarios, 2x noise, 5% missing data, shorter warm-up, a duct event on a non-coastal cell as a hard negative); ablations (without common-mode removal, without part-of-day features, rules versus ML).
+Protocol: dev set of 20 datasets (seeds 1-20) for tuning rules only; frozen held-out test set of 30 datasets (seeds 1001-1030) with different parameter ranges and a second traffic/noise model (different diurnal shape, heavier-tailed noise) that rules were never tuned on; stress tests (overlapping scenarios, 2x noise, 5% missing data, shorter warm-up, a duct event on a non-coastal cell as a hard negative); ablations (without common-mode removal, without part-of-day features, rules versus ML).
+
+Date-matched negatives: events of different classes start and end at different calendar times, so the date alone can predict the label. In evaluation, each positive is compared with negatives read from the same dataset at the same window end, on cells that no event touches. In placebo checks, labels are permuted only among rows with the same window end.
 
 ## 10. API and dashboard
 
