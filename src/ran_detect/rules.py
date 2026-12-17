@@ -1,12 +1,13 @@
 """Layer 3: match scores, severity, status and the benign guard, from one feature row each.
 
 Everything is read from the feature table, so a detection can only depend on what was available
-at its window end. Ramps, weights, gates and thresholds live in config/rules_v1.yaml.
+at its window end (the `watch` status also counts the cell's earlier window ends). Ramps, weights,
+gates and thresholds live in config/rules_v1.yaml and config/rules_v2.yaml.
 
     score = gate * clip( sum(w_i * e_i) / sum(w_i) - sum(p_j * c_j), 0, 1 )
 """
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple, Union
 
 import numpy as np
 import pandas as pd
@@ -52,6 +53,13 @@ class Ramp(_Strict):
 class Evidence(Ramp):
     text: str
     static: bool = False
+    # Evidence that exists for one technology only is left out of the other's score altogether.
+    tech: Optional[Literal["lte", "nr"]] = None
+
+    def applies(self, table: pd.DataFrame) -> np.ndarray:
+        if self.tech is None:
+            return np.ones(len(table), dtype=bool)
+        return np.asarray(table["tech"] == self.tech, dtype=bool)
 
 
 class Support(Evidence):
@@ -66,6 +74,18 @@ class TypeRule(_Strict):
     gate: List[Evidence] = Field(min_length=1)
     support: List[Support] = []
     contradict: List[Contradiction] = []
+    # Mentioned in the evidence string when they fire; no part of the score.
+    notes: List[Evidence] = []
+
+
+class WatchRule(_Strict):
+    """Persistence for weak single-KPI alerts: an alert that matches no type waits for its
+    `windows`-th consecutive window end, unless a `fast` ramp is at full strength."""
+
+    windows: int = Field(ge=2)
+    explained: float = Field(default=0.5, gt=0, le=1)
+    step_hours: float = 6
+    fast: List[Ramp] = Field(min_length=1)
 
 
 class AlertRule(_Strict):
@@ -99,6 +119,7 @@ class RulesConfig(_Strict):
     # A cell with no onset estimate counts as older than pending_hours if any of these is at
     # full strength. Meant for window medians, which cannot be high for less than half a window.
     sustained: List[Ramp] = []
+    watch: Optional[WatchRule] = None
     benign: BenignRule
     evidence: EvidenceRule
     types: Dict[str, TypeRule]
@@ -138,16 +159,22 @@ def _evidence_strings(
                 for i in items if config.static_features or not i.static
             ]
 
-        positive = usable([*rule.gate, *rule.support])
+        positive = usable([*rule.gate, *rule.support, *rule.notes])
         negative = usable(rule.contradict)
+        applies = {id(i): i.applies(subset) for i, _, _ in [*positive, *negative]}
         for k, row in enumerate(rows):
             if scores[name][row] < config.evidence.report_score:
                 continue
 
-            def fired(items: List[Tuple[Any, np.ndarray, np.ndarray]], k: int = k) -> List[str]:
+            def fired(
+                items: List[Tuple[Any, np.ndarray, np.ndarray]],
+                k: int = k,
+                applies: Dict[int, np.ndarray] = applies,
+            ) -> List[str]:
                 return [
                     i.text.format(value=value[k])
-                    for i, strength, value in items if strength[k] >= config.evidence.fired
+                    for i, strength, value in items
+                    if strength[k] >= config.evidence.fired and applies[id(i)][k]
                 ]
 
             text = ", ".join(fired(positive))
@@ -156,6 +183,19 @@ def _evidence_strings(
                 text += "; against: " + ", ".join(against)
             out[row].append(f"{name}: {text}")
     return out
+
+
+def _run_length(table: pd.DataFrame, on: np.ndarray, step_hours: float) -> np.ndarray:
+    """For each row, how many consecutive window ends up to and including it have `on` for its cell."""
+    keys = [c for c in ("seed", "cell_name") if c in table.columns]
+    frame = table[[*keys, "window_end"]].reset_index(drop=True)
+    order = frame.sort_values([*keys, "window_end"])
+    flags = pd.Series(on[order.index.to_numpy()], index=order.index)
+    new = ~flags | (order["window_end"].diff() != pd.Timedelta(hours=step_hours))
+    for key in keys:
+        new |= order[key] != order[key].shift()
+    run = flags.astype(int).groupby(new.cumsum()).cumsum()
+    return np.asarray(run.sort_index().to_numpy())
 
 
 def score_table(features: pd.DataFrame, config: RulesConfig) -> pd.DataFrame:
@@ -167,16 +207,22 @@ def score_table(features: pd.DataFrame, config: RulesConfig) -> pd.DataFrame:
     scores: Dict[str, np.ndarray] = {}
     for name in TYPES:
         rule = config.types[name]
-        gate = np.min([g.strength(features) for g in rule.gate], axis=0)
+        gate = np.min(
+            [np.where(g.applies(features), g.strength(features), 1.0) for g in rule.gate], axis=0
+        )
         support = [s for s in rule.support if config.static_features or not s.static]
         total = np.ones(len(features))
         if support:
-            weights = np.array([s.weight for s in support])
+            applies = np.stack([s.applies(features) for s in support])
+            weights = np.array([s.weight for s in support])[:, None] * applies
             strengths = np.stack([s.strength(features) for s in support])
-            total = weights @ strengths / weights.sum()
+            denominator = weights.sum(axis=0)
+            total = np.where(
+                denominator > 0, (weights * strengths).sum(axis=0) / np.maximum(denominator, 1e-12), 1.0
+            )
         for c in rule.contradict:
             if config.static_features or not c.static:
-                total = total - c.penalty * c.strength(features)
+                total = total - c.penalty * c.strength(features) * c.applies(features)
         scores[name] = gate * np.clip(total, 0.0, 1.0)
         out[f"score__{name}"] = scores[name]
 
@@ -203,6 +249,14 @@ def score_table(features: pd.DataFrame, config: RulesConfig) -> pd.DataFrame:
     out["severity"] = core * traffic * (1 - benign)
     out["alert"] = alert
     out["hidden"] = benign >= config.benign.cutoff
-    out["status"] = np.where(~alert, "none", np.where(old_enough, "typed", "cause_pending"))
+    status = np.where(~alert, "none", np.where(old_enough, "typed", "cause_pending"))
+    if config.watch is not None:
+        rule_ = config.watch
+        run = _run_length(features, alert & ~out["hidden"].to_numpy(), rule_.step_hours)
+        explained = np.max([scores[t] for t in TYPES], axis=0) >= rule_.explained
+        fast = _strongest(rule_.fast, features) >= 1
+        waiting = (status == "typed") & ~explained & ~fast & (run < rule_.windows)
+        status = np.where(waiting & ~out["hidden"].to_numpy(), "watch", status)
+    out["status"] = status
     out["evidence"] = _evidence_strings(features, config, scores, alert)
     return out
