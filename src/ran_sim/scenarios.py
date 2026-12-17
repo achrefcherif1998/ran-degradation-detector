@@ -67,6 +67,8 @@ class DriftParams(_OnsetParams):
     spill_neighbor_sites: int = Field(default=3, ge=0)
     mitigation_day: Optional[int] = None
     mitigation_residual: float = Field(default=0.3, ge=0, lt=1)
+    # Scenarios with the same key draw the same daily heat and timing (co-sited ducts).
+    weather: Optional[str] = Field(default=None, exclude_if=lambda key: key is None)
 
 
 class CongestionParams(_OnsetParams):
@@ -109,6 +111,13 @@ class CoverageHoleParams(_AbruptParams):
 
 class HandoverParams(_AbruptParams):
     failure_rate: float = Field(gt=0, le=0.6)
+
+
+class DecoyParams(_AbruptParams):
+    kind: Literal["target_coverage_hole", "x2_fault"]
+    failure_rate: float = Field(gt=0, le=0.6)
+    # Coverage loss of the target-side cell; used by target_coverage_hole only.
+    rsrp_loss_db: float = Field(default=10.0, gt=0)
 
 
 class StadiumParams(_OnsetParams):
@@ -178,6 +187,21 @@ class HandoverCluster(_Scenario):
         return self
 
 
+class HandoverDecoy(_Scenario):
+    """Handover failures that are not a PCI problem. The target is the cell (or a cell of the
+    site) that the failing relations point at."""
+
+    type: Literal["handover_decoy"]
+    params: DecoyParams
+
+    @model_validator(mode="after")
+    def _check(self) -> "HandoverDecoy":
+        t = self.target
+        if not (isinstance(t, CellTarget) and len(t.cells) == 1 and t.cells[0].startswith("4G_")):
+            raise ValueError(f"{self.id}: handover_decoy targets exactly one LTE cell")
+        return self
+
+
 class StadiumSpike(_Scenario):
     type: Literal["stadium_spike"]
     params: StadiumParams
@@ -191,7 +215,7 @@ class PublicHoliday(_Scenario):
 Scenario = Annotated[
     Union[
         InterferenceDrift, Congestion, StepChange, CoverageHole, HandoverCluster,
-        StadiumSpike, PublicHoliday,
+        HandoverDecoy, StadiumSpike, PublicHoliday,
     ],
     Field(discriminator="type"),
 ]

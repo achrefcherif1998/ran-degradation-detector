@@ -31,6 +31,19 @@ GLITCH_SENTINEL = -9999.0
 # about a quarter of DL.
 UL_PEAK_FACTOR = 0.21
 
+# NR uplink power control. The average UE aims for a nominal power set by the cell's usual path
+# loss, raises it by OPEN_LOOP_ALPHA per dB of extra path loss (fractional compensation) and by
+# CLOSED_LOOP_GAIN per dB of UL noise above the cell's usual floor, and cannot exceed the UE
+# maximum (power class 3). Demand beyond the maximum shows up as UL BLER.
+UE_MAX_POWER_DBM = 23.0
+OPEN_LOOP_ALPHA = 0.8
+CLOSED_LOOP_GAIN = 0.8
+UE_POWER_KNEE_DB = 1.0
+UL_BLER_PER_DB_SHORT = 0.004
+# Added SgNB addition failures and SCG drops per dB of coverage loss.
+SGNB_FAILURE_PER_DB = 0.003
+SCG_DROPS_PER_DB = 0.0006
+
 # Target within-cell correlation between DL PRB utilization and DL SINR: a busy cell
 # sits among busy neighbours, so inter-cell interference rises with load.
 DL_SINR_LOAD_CORRELATION = -0.30
@@ -286,7 +299,25 @@ def generate_kpi_series(
     sgnb_addition_sr = np.clip(0.99 + rng.normal(0, 0.003, hours) - stress * 0.004, 0.9, 1.0)
     scg_noise = np.sqrt(rng.beta(2, 100, hours) / (2 / 102))
     scg_drop_rate = np.clip(_sinr_response(sinr_dl, floor=0.0005, span=0.01, midpoint=5) * scg_noise, 0.0, 0.05)
-    ue_tx_power_avg_dbm = np.clip(rng.normal(20, 3, hours), 10, 30)
+    # One standard normal per hour of UE mix noise, from the draw this column has always used.
+    ue_mix = (rng.normal(20, 3, hours) - 20) / 3
+    nominal_dbm = np.clip(10 + 0.5 * (-90 - params["rsrp_mu"]), 6, 13)
+    slow_demand = nominal_dbm - OPEN_LOOP_ALPHA * path_loss
+    demand = (
+        slow_demand + CLOSED_LOOP_GAIN * (noise_floor - params["noise_floor_mu"]) + 0.8 * ue_mix
+    )
+    # Soft minimum of demand and the maximum: the hourly average over UEs, some of which cap first.
+    ue_tx_power_avg_dbm = UE_MAX_POWER_DBM - UE_POWER_KNEE_DB * np.logaddexp(
+        0.0, (UE_MAX_POWER_DBM - demand) / UE_POWER_KNEE_DB
+    )
+    # The shortfall is taken without hour-to-hour noise: only a sustained excess costs BLER.
+    shortfall_db = np.maximum(
+        slow_demand + CLOSED_LOOP_GAIN * ul_noise_offset_db - UE_MAX_POWER_DBM, 0.0
+    )
+    ul_bler = np.clip(ul_bler + UL_BLER_PER_DB_SHORT * shortfall_db, 0.0, 0.1)
+    coverage_loss_db = np.maximum(-np.asarray(rsrp_offset_db, dtype=float), 0.0)
+    sgnb_addition_sr = np.clip(sgnb_addition_sr - SGNB_FAILURE_PER_DB * coverage_loss_db, 0.0, 1.0)
+    scg_drop_rate = np.clip(scg_drop_rate + SCG_DROPS_PER_DB * coverage_loss_db, 0.0, 0.05)
     ss_rsrp_avg = rsrp + rng.normal(-2, 1, hours)
 
     # --- Missing samples (~0.5%) and counter glitches (~0.2%) ---

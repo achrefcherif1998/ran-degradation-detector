@@ -18,6 +18,7 @@ from .scenarios import (
     CoverageHole,
     DatasetSpec,
     HandoverCluster,
+    HandoverDecoy,
     InterferenceDrift,
     PublicHoliday,
     Scenario,
@@ -202,8 +203,11 @@ def _inject_interference_drift(
         raise ValueError(f"{scenario.id}: interference_drift targets TDD cells only, got {not_tdd}")
 
     # Weather is regional: heat and timing are drawn once per day and shared by all cells.
-    heat = rng.uniform(*p.heat, dataset.days)
-    jitter = rng.uniform(-p.jitter_h, p.jitter_h, dataset.days)
+    weather = rng
+    if p.weather is not None:
+        weather = np.random.default_rng([dataset.seed, zlib.crc32(p.weather.encode())])
+    heat = weather.uniform(*p.heat, dataset.days)
+    jitter = weather.uniform(-p.jitter_h, p.jitter_h, dataset.days)
     day_factor = _envelope(dataset, scenario) * heat
     if p.mitigation_day is not None:
         day_factor[p.mitigation_day :] *= p.mitigation_residual
@@ -382,6 +386,44 @@ def _inject_handover_cluster(
     inj.ground_truth.append(record)
 
 
+def _inject_handover_decoy(
+    inj: Injections, dataset: DatasetSpec, scenario: HandoverDecoy, cells: Sequence[CellConfig]
+) -> None:
+    p = scenario.params
+    (target,) = _resolve_targets(scenario, cells, _rng(dataset, scenario))
+    by_name = {c.name: c for c in cells}
+    if p.kind == "x2_fault":
+        # Handovers inside a site do not use X2.
+        failing = {c.name for c in cells if c.site == target.site and _tech(c.name) == "lte"}
+        candidates = [c for c in cells if _tech(c.name) == "lte" and c.site != target.site]
+    else:
+        failing = {target.name}
+        candidates = [c for c in cells if _tech(c.name) == "lte"]
+        _add_hook(inj, target.name, "rsrp_offset_db", _step(dataset, scenario, -p.rsrp_loss_db, 0.0))
+        _add_hook(inj, target.name, "load_multiplier", _step(dataset, scenario, 0.75, 1.0))
+
+    failure = _step(dataset, scenario, p.failure_rate, 0.0)
+    sources = []
+    for source in sorted(candidates, key=lambda c: c.name):
+        pairs = {n: failure.copy() for n in source.neighbors if n in failing}
+        if not pairs:
+            continue
+        sources.append(source.name)
+        existing = inj.ho_pairs.setdefault(source.name, {})
+        for n, values in pairs.items():
+            existing[n] = existing.get(n, 0) + values
+        for hook, values in class_failures(source, by_name, pairs).items():
+            _add_hook(inj, source.name, hook, values)
+    if not sources:
+        raise ValueError(f"{scenario.id}: no cell has a relation towards {target.name}")
+
+    own = [target.name] if p.kind == "target_coverage_hole" else []
+    severity = round(min(1.0, p.failure_rate / 0.5), 4)
+    record = _record(dataset, scenario, {n: severity for n in [*sources, *own]}, {})
+    record["params"].update({"sources": sorted([*sources, *own]), "target_cell": target.name})
+    inj.ground_truth.append(record)
+
+
 def _inject_stadium_spike(
     inj: Injections, dataset: DatasetSpec, scenario: StadiumSpike, cells: Sequence[CellConfig]
 ) -> None:
@@ -416,6 +458,8 @@ def build_injections(spec: ScenarioFile, cells: Sequence[CellConfig]) -> Injecti
             _inject_coverage_hole(inj, spec.dataset, scenario, cells)
         elif isinstance(scenario, HandoverCluster):
             _inject_handover_cluster(inj, spec.dataset, scenario, cells)
+        elif isinstance(scenario, HandoverDecoy):
+            _inject_handover_decoy(inj, spec.dataset, scenario, cells)
         elif isinstance(scenario, StadiumSpike):
             _inject_stadium_spike(inj, spec.dataset, scenario, cells)
         elif isinstance(scenario, PublicHoliday):
