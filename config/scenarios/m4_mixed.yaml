@@ -2,7 +2,7 @@
 #
 # Targets, start days and onset hours are drawn per seed, because the seed also generates the
 # topology. Every onset hour avoids the 6-hour window grid. Events do not share cells.
-# Development seeds only: 1-5. Seeds 21-50 are held out until Milestone 7.
+# Development seeds only. Seeds 1001-1030 are held out until Milestone 7 (docs/DECISIONS.md).
 dataset:
   id: m4_mixed
   seed: 1

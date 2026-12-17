@@ -3,7 +3,9 @@ from datetime import date
 from typing import Annotated, List, Literal, Optional, Tuple, Union
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from .seeds import check_dataset_seed
 
 
 class _Strict(BaseModel):
@@ -13,6 +15,13 @@ class _Strict(BaseModel):
 class DatasetSpec(_Strict):
     id: str = Field(min_length=1)
     seed: int = 42
+
+    @field_validator("seed")
+    @classmethod
+    def _not_held_out(cls, seed: int) -> int:
+        check_dataset_seed(seed)
+        return seed
+
     start: date
     days: Literal[42] = 42
     warmup_days: int = Field(default=21, ge=21, lt=42)

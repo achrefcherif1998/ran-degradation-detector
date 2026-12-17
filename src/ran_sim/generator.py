@@ -12,6 +12,7 @@ from .handover import handover_class, pair_weights
 from .injectors import Injections, build_injections
 from .models import CellConfig, GeneratorConfig, TopologyConfig
 from .scenarios import ScenarioFile
+from .seeds import check_dataset_seed
 from .topology import (
     _load_topology_config,
     create_latent_parameters,
@@ -127,6 +128,8 @@ def generate_kpi_series(
     # Per-hour noise: small so diurnal shape stays realistic
     diurnal_profile = base_diurnal * rng.normal(1, 0.03, hours)
     diurnal_profile = np.clip(diurnal_profile, 0.2, 2.5)
+    if day_seed is not None:
+        check_dataset_seed(day_seed)
     calendar = calendar_factors(cell.area_type, seed if day_seed is None else day_seed, hours)
 
     # TDD capacity layer carries more traffic than FDD

@@ -6,7 +6,15 @@ import numpy as np
 import pandas as pd
 from scipy.stats import rankdata
 
+from ran_sim.seeds import check_dataset_seed
+
 AGES = {"6h": 6, "24h": 24, "72h": 72}
+
+
+def _check_seeds(*frames: pd.DataFrame) -> None:
+    for frame in frames:
+        for seed in frame["seed"].unique():
+            check_dataset_seed(int(seed))
 
 
 def _window_end(ends: np.ndarray, event: pd.Series, age: str) -> pd.Timestamp:
@@ -21,6 +29,7 @@ def event_values(
     features: pd.DataFrame, truth: pd.DataFrame, age: str, columns: Sequence[str]
 ) -> pd.DataFrame:
     """One row per event: the median of each feature over the event's cells at its window."""
+    _check_seeds(features, truth)
     indexed = features.set_index(["seed", "window_end", "cell_name"]).sort_index()
     ends = np.sort(features["window_end"].unique())
     rows = []
@@ -39,6 +48,7 @@ def placebo_values(
     features: pd.DataFrame, truth: pd.DataFrame, age: str, columns: Sequence[str], *, seed: int
 ) -> pd.DataFrame:
     """As event_values, but each event is read from a random cell that no event touches."""
+    _check_seeds(features, truth)
     rng = np.random.default_rng(seed)
     local = truth[truth["scenario_type"] != "public_holiday"].copy()
     for dataset_seed, events in local.groupby("seed"):

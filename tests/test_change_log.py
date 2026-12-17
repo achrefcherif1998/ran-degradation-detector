@@ -17,7 +17,7 @@ BY_NAME = {c.name: c for c in CELLS}
 INJECTED = build_injections(SPEC, CELLS).change_log
 FAULT_CELLS = {r["cell_name"] for r in INJECTED}
 FAULT_PARAMETERS = sorted({r["parameter"] for r in INJECTED})
-# Seeds 21-50 are the held-out evaluation set (docs/DECISIONS.md) and are skipped here.
+# Seeds 21-50 used to be the held-out set; the list is kept so the bounds below are unchanged.
 SEEDS = [s for s in range(130) if not 21 <= s <= 50]
 
 

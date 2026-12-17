@@ -6,6 +6,7 @@ import numpy as np
 import yaml
 
 from .models import CellConfig, SiteConfig
+from .seeds import check_dataset_seed
 
 _CONFIG_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "config", "topology.yaml")
 
@@ -140,6 +141,7 @@ def _place_sites(rng: np.random.Generator) -> List[Tuple[float, float]]:
 
 
 def generate_topology(seed: int = 42) -> Tuple[Dict[str, SiteConfig], List[CellConfig]]:
+    check_dataset_seed(seed)
     """Generate topology: 200 LTE (120 FDD/80 TDD), 80 NR (20 FDD/60 TDD).
     Returns: sites dict, all cells list. Cells are co-located with their site.
     """
