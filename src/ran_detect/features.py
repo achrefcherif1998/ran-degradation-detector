@@ -164,6 +164,34 @@ def step_sharpness(x: np.ndarray) -> np.ndarray:
         return np.where(spread > 1e-9, jump / spread, 0.0)
 
 
+def hour_resolved_step(x: np.ndarray) -> np.ndarray:
+    """How much of the largest level change happened at once, at all hours of the day.
+
+    For each candidate change point, the jump is the median over the 24 hours after it of the
+    change since the same hour one day earlier. A rise confined to part of the day, such as a
+    duct, leaves that median near zero. The largest jump is divided by the largest shift seen
+    between up to 3 days before and after a change point, at its most affected hours, so a ramp
+    spread over several days scores low. A change point needs a full day of data after it.
+    """
+    hours = x.shape[1]
+    jump = np.zeros(len(x))
+    shift = np.zeros(len(x))
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", category=RuntimeWarning)  # hours with no data
+        for t in range(24, hours - 23):
+            change = x[:, t : t + 24] - x[:, t - 24 : t]
+            enough = np.isfinite(change).sum(axis=1) >= 18
+            at_once = np.where(enough, np.abs(np.nanmedian(change, axis=1)), 0.0)
+            jump = np.maximum(jump, np.nan_to_num(at_once))
+            before_days, after_days = min(3, t // 24), min(3, (hours - t) // 24)
+            before = x[:, t - 24 * before_days : t].reshape(len(x), before_days, 24)
+            after = x[:, t : t + 24 * after_days].reshape(len(x), after_days, 24)
+            by_hour = np.abs(np.nanmedian(after, axis=1) - np.nanmedian(before, axis=1))
+            shift = np.maximum(shift, np.nan_to_num(np.nanpercentile(by_hour, 90, axis=1)))
+    with np.errstate(all="ignore"):
+        return np.where(shift > 1e-9, np.minimum(jump / shift, 1.0), 0.0)
+
+
 def peak_slope(x: np.ndarray) -> np.ndarray:
     """Theil-Sen slope, per day, of each day's highest 3-hour mean."""
     days = x.shape[1] // 24
@@ -247,6 +275,26 @@ def spearman(a: np.ndarray, b: np.ndarray) -> np.ndarray:
         return np.where(denom > 0, np.nansum(ra * rb, axis=1) / denom, np.nan)
 
 
+def within_hour_coupling(z: np.ndarray, load: np.ndarray, hour_of_day: np.ndarray) -> np.ndarray:
+    """Rank correlation of deviation and load after removing each hour of day's median from both.
+
+    What is left is how each hour differs from the same hour on other days, so two series that
+    merely share a daily shape do not correlate.
+    """
+
+    def residual(x: np.ndarray) -> np.ndarray:
+        out = np.full(x.shape, np.nan)
+        for h in range(24):
+            at = hour_of_day == h
+            if at.any():
+                out[:, at] = x[:, at] - np.nanmedian(x[:, at], axis=1, keepdims=True)
+        return out
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", category=RuntimeWarning)  # hours with no data
+        return spearman(residual(z), residual(load))
+
+
 def _primary(z: np.ndarray, candidates: List[int]) -> np.ndarray:
     """Per cell, the index of the candidate KPI with the worst 24h stretch."""
     n, hours, _ = z.shape
@@ -307,6 +355,7 @@ def _window_features(
         out["dev_median"] = np.nanmedian(z_window, axis=1)
         out["frz_dev_median"] = np.nanmedian(s.frozen[rows, window, in_window], axis=1)
     out["step_sharpness"] = step_sharpness(z_span)
+    out["step_sharpness_hourly"] = hour_resolved_step(z_span)
     out["peak_slope"] = peak_slope(z_span)
     out["frz_peak_slope"] = peak_slope(frozen_span)
     out.update(episode(z_span > config.flags.threshold))
@@ -320,6 +369,9 @@ def _window_features(
     out["peak_hour_minus_load"] = (gap + 12) % 24 - 12
     out["corr_prb"] = spearman(z_window, prb)
     out["corr_users"] = spearman(z_window, s.raw["rrc_users_avg"][:, window])
+    out["corr_load_within_hour"] = within_hour_coupling(
+        z_span, s.raw["prb_util_dl"][:, span], np.asarray(s.hours[span].hour)
+    )
     out.update(_cross_kpi(s, window))
     return out
 
