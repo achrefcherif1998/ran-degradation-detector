@@ -353,3 +353,4 @@ class TestEval:
         assert body["range"] == "101-110" and body["status"] == "validation (spent)"
         assert body["drift_2db_detected"] == 0.868 and body["drift_4db_typed"] == 0.875
         assert "effective" in body["text"]
+        assert "0.64 are detected and 0.48 typed" in body["text"]  # 0.475 rounds up, as in the README

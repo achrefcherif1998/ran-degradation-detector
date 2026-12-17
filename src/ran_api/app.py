@@ -348,7 +348,7 @@ def create_app(get_db: Callable[[], Any] = default_db) -> FastAPI:
             raise HTTPException(404, "no spent validation run is published; run ran_eval.publish")
         v, d = run["values"], run["drift_all"]
         text = LIMITATION.format(
-            detected=d["detected"], typed=d["typed"], d2=v["mixed/detected__drift_2db"], t4=v["mixed/typed__drift_4db"]
+            detected=d["detected"] + 1e-9, typed=d["typed"] + 1e-9, d2=v["mixed/detected__drift_2db"], t4=v["mixed/typed__drift_4db"]
         )
         return {
             "range": run["range"], "status": run["status"], "drift_all": d,
