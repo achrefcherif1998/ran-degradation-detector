@@ -21,7 +21,14 @@ from .flags import CausalDeviations, FlagConfig, causal_deviations
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "features.yaml"
 
 # Added for the Milestone 5 rules. The Milestone 4 notebooks leave them out of their tables.
-M5_FEATURES = ["ho_conflict_pair_fail", "ho_conflict_fail_since_h", "cm_load_shift", "traffic_pct"]
+M5_FEATURES = [
+    "ho_conflict_pair_fail", "ho_conflict_fail_since_h", "cm_load_shift", "traffic_pct",
+    # Added for the Milestone 5b rules.
+    "ul_int_aft_72h", "ul_int_aft_7d",
+    "multi2_3s_h", "multi3_3s_h", "multi2_5s_h", "multi3_5s_h",
+    "ho_isolated_fail", "ho_isolated_fail_since_h", "ho_target_radio_z",
+    "ho_target_site_fail_share", "ho_no_pci_change",
+]
 
 
 class FeatureConfig(BaseModel):
@@ -334,6 +341,39 @@ def _cross_kpi(s: _Scores, window: slice) -> Dict[str, np.ndarray]:
         }
 
 
+def _afternoon_ul(s: _Scores, stop: int) -> Dict[str, np.ndarray]:
+    """Median UL interference deviation over 12:00-18:00, for the trailing 72h and 7 days."""
+    out = {}
+    for name, hours in (("ul_int_aft_72h", 72), ("ul_int_aft_7d", 168)):
+        span = slice(max(0, stop - hours), stop)
+        hour_of_day = np.asarray(s.hours[span].hour)
+        afternoon = (hour_of_day >= 12) & (hour_of_day < 18)
+        if "ul_interference_dbm" in s.kpis:
+            z = s.z[:, span, s.kpis.index("ul_interference_dbm")]
+            with np.errstate(all="ignore"):
+                out[name] = np.nanmedian(z[:, afternoon], axis=1)
+        else:
+            out[name] = np.full(len(s.cells), np.nan)
+    return out
+
+
+def _multi_kpi(s: _Scores, window: slice) -> Dict[str, np.ndarray]:
+    """Hours of the window in which at least 2 or 3 KPIs are beyond 3 or 5 sigma together.
+
+    Hourly KPIs only: the trailing means of the drop rates are not KPIs of their own here, and
+    KPIs with no worse direction (users, volumes) are left out.
+    """
+    rules = load_config().kpis
+    columns = [j for j, k in enumerate(s.kpis) if k in rules and rules[k].direction != "neutral"]
+    z = s.z[:, window][:, :, columns]
+    out = {}
+    for sigma in (3, 5):
+        together = (z > sigma).sum(axis=2)
+        for n in (2, 3):
+            out[f"multi{n}_{sigma}s_h"] = (together >= n).sum(axis=1).astype(float)
+    return out
+
+
 def _window_features(
     s: _Scores, stop: int, config: FeatureConfig
 ) -> Dict[str, np.ndarray]:
@@ -377,6 +417,8 @@ def _window_features(
         z_span, s.raw["prb_util_dl"][:, span], np.asarray(s.hours[span].hour)
     )
     out.update(_cross_kpi(s, window))
+    out.update(_afternoon_ul(s, stop))
+    out.update(_multi_kpi(s, window))
     return out
 
 
@@ -460,6 +502,68 @@ def _failing_since(
     return float((end - onset) / pd.Timedelta(hours=1))
 
 
+def relation_features(
+    cells: pd.DataFrame,
+    change_log: pd.DataFrame,
+    ho_relations: pd.DataFrame,
+    end: pd.Timestamp,
+    config: FeatureConfig,
+    rsrp_z: pd.Series,
+) -> pd.DataFrame:
+    """Per LTE cell: handover failures confined to one or two of its relations.
+
+    ho_isolated_fail is the failure rate of the worst relation if one or two relations are
+    failing, and 0 otherwise; ho_isolated_fail_since_h the hours since they started. For the
+    failing targets: ho_target_radio_z is the worst window RSRP deviation among them (rsrp_z,
+    positive = worse), and ho_target_site_fail_share the share of all relations, from any cell,
+    towards the cells of a failing target's site that are failing too. ho_no_pci_change is 1
+    unless a PCI change is logged for the cell or one of its failing targets.
+    """
+    lte = cells[cells["tech"] == "lte"]
+    site = dict(zip(lte["cell_name"], lte["site"], strict=True))
+    rel = ho_relations
+    rel = rel[(rel["ts"] < end) & (rel["ts"] >= end - pd.Timedelta(days=7))]
+    rel = rel[(rel["attempts"] != GLITCH_SENTINEL) & (rel["successes"] != GLITCH_SENTINEL)]
+    recent = (
+        rel[rel["ts"] >= end - pd.Timedelta(hours=config.window_hours)]
+        .groupby(["cell_name", "neighbor"])[["attempts", "successes"]].sum()
+    )
+    recent = recent[recent["attempts"] >= config.min_pair_attempts]
+    failure = 1 - recent["successes"] / recent["attempts"]
+    failing = failure > config.pair_fail_threshold
+
+    sources = failing.index.get_level_values("cell_name")
+    targets = failing.index.get_level_values("neighbor")
+    target_site = targets.map(site)
+    inter_site = np.asarray(sources.map(site) != target_site)
+    site_share = failing[inter_site].groupby(target_site[inter_site]).mean()
+
+    pci_changed = set(
+        change_log.loc[(change_log["parameter"] == "pci") & (change_log["ts"] < end), "cell_name"]
+    )
+    out = pd.DataFrame(index=pd.Index(lte["cell_name"], name=None))
+    out["ho_isolated_fail"] = 0.0
+    out["ho_isolated_fail_since_h"] = np.nan
+    out["ho_target_radio_z"] = np.nan
+    out["ho_target_site_fail_share"] = np.nan
+    out["ho_no_pci_change"] = 1.0
+    bad = failure[failing]
+    for name, group in bad.groupby(level="cell_name"):
+        if name not in out.index:
+            continue
+        names = list(group.index.get_level_values("neighbor"))
+        if len(names) <= 2:
+            out.loc[name, "ho_isolated_fail"] = float(group.max())
+            out.loc[name, "ho_isolated_fail_since_h"] = _failing_since(
+                rel, name, names, end, config.pair_fail_threshold
+            )
+        out.loc[name, "ho_target_radio_z"] = float(rsrp_z.reindex(names).max())
+        shares = [float(site_share.get(site.get(n), np.nan)) for n in names]
+        out.loc[name, "ho_target_site_fail_share"] = max(shares)
+        out.loc[name, "ho_no_pci_change"] = float(not pci_changed & {name, *names})
+    return out
+
+
 def network_load_shift(
     kpis: pd.DataFrame, ends: Sequence[pd.Timestamp], *, window_hours: int
 ) -> Dict[pd.Timestamp, float]:
@@ -531,6 +635,10 @@ def _context(
     out["other_tech_share_beyond"] = other_technology_share(cells, share)
     out["change_24h"] = change_within_24h(visible.change_log, list(out.index), end)
     out = out.join(pair_features(cells, visible.change_log, visible.ho_relations, end, config))
+    rsrp_z = out.get("z_med__rsrp_avg", pd.Series(np.nan, index=out.index))
+    out = out.join(
+        relation_features(cells, visible.change_log, visible.ho_relations, end, config, rsrp_z)
+    )
     lte = scores.get("lte")
     volte = pd.Series(dtype=float)
     if lte is not None and "volte_traffic_erl" in lte.raw:
