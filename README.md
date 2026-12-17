@@ -116,6 +116,18 @@ features = build_feature_table(inputs, pd.Timestamp(spec.dataset.start))  # abou
 
 The notebook also has AUC per feature by event age (6h, 24h, 72h, event end); the full table is [`docs/m4_auc_by_feature.csv`](docs/m4_auc_by_feature.csv).
 
+### Confirmation on seeds 6-10
+
+Looking at seeds 1-5 after the two misses suggested `dev_evening` and two new features. All three were then tested on seeds 6-10, with [the protocol](docs/M4_CONFIRMATION_PROTOCOL.md) committed first and [a single run](notebooks/05_feature_confirmation.ipynb). AUC with 95% CI; the pass mark applies to the bold cell.
+
+| Feature | Pass mark | 6h | 24h | 72h | Event end | Result |
+|---|---|---|---|---|---|---|
+| `dev_evening`, drift vs congestion | 0.90 | 0.426 (0.297-0.553) | 0.715 (0.596-0.833) | 0.982 (0.949-1.000) | **0.997** (0.989-1.000) | pass |
+| `corr_load_within_hour`, drift vs congestion | 0.90 | 0.455 (0.328-0.578) | 0.788 (0.682-0.888) | 0.950 (0.891-0.994) | **0.992** (0.974-1.000) | pass |
+| `step_sharpness_hourly`, step vs gradual | 0.85 | 0.236 (0.173-0.304) | 0.829 (0.766-0.889) | **0.927** (0.884-0.964) | 0.930 (0.886-0.966) | pass |
+
+None of the three is usable 6 hours after onset. The placebo check missed on these seeds: 10 of 12 pair-windows were at or under the limit, with both misses in step vs gradual (see the end of the notebook).
+
 ## Development
 
 ```bash
@@ -140,7 +152,7 @@ Milestone 0: Repository skeleton and documentation ✅
 Milestone 1: Topology and baseline generator ✅
 Milestone 2: Injectors and ground truth ✅
 Milestone 3: Baseline and deviations ✅
-Milestone 4: Feature extraction (two pre-registered pass marks missed, see above)
+Milestone 4: Feature extraction (two pre-registered pass marks missed, replacements confirmed on seeds 6-10, see above)
 
 ## Roadmap
 
