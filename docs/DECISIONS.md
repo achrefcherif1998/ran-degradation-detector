@@ -122,3 +122,12 @@ SPEC sections 7-9 are copied from the original `AGENT_PROMPT.md`; the only edits
 - 42-day dataset ~201,600 LTE docs + 80,640 NR docs fits memory
 - Linear relationship between SINR and CQI for simplicity
 - TDD cells carry ~2x traffic of FDD in same sector (per spec)
+
+## Milestone 7: choices made while building the harness (before the run)
+
+- `v2` draws from its own random generators, so the `v1` stream, including which samples are missing or glitched, is consumed unchanged.
+- The model reaches the frozen `build_inputs` through the per-cell hooks that `ran_sim.injectors` already returns, so no frozen file changes.
+- Narrow `v1` limits on rates apply to the probability, not to the counted rate (protocol amendment 1).
+- A dataset that fails to build stops the run without writing the output; `--accept-incomplete` records the family as not obtained. This keeps the allowed fix and resume of protocol section 6 possible.
+- Intervals are computed from per-dataset statistics; the harness lists any mark where their pooled value differs from the frozen functions' (none in the rehearsal of arm A).
+

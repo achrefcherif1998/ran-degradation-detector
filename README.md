@@ -287,6 +287,17 @@ Milestone 5: Rules and severity (17 of 22 pre-registered pass marks, see above)
 Milestone 5b: `rules_v2`, NR faults, cross-technology checks (38 of 41 pre-registered pass marks, see above)
 Milestone 6: API and dashboard (no rule, feature or threshold changed; see above)
 
+## Milestone 7: held-out evaluation (not yet run)
+
+The protocol, marks and predictions are in [`docs/M7_PROTOCOL.md`](docs/M7_PROTOCOL.md). Seeds 1001-1030 have not been generated.
+
+```bash
+python -m ran_eval.m7 rehearse-a   # arm A on seeds 1-10; writes docs/m7/reference_sha256.txt
+python -m ran_eval.m7 rehearse-b   # arm B on seeds 1-10; prints completion only
+```
+
+The one run is `python -m ran_eval.m7 run` with `RAN_ALLOW_HELDOUT_SEEDS=1`. Do not start it on a machine that will sleep; an interrupted run resumes from `results/m7/staging`.
+
 ## Roadmap
 
 - Milestone 5b: NR faults and cross-technology checks
