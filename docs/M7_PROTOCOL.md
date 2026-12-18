@@ -238,3 +238,19 @@ overlapping events, 2x noise, 5% missing data, shorter warm-up, an inland duct a
 without common-mode removal, without part-of-day features. They are descriptive, carry no marks and
 cannot change the held-out result. Calibration fitting and rules versus ML are not in this
 milestone.
+
+## Amendments
+
+### 1, 2026-12-18 (before anything was built or run)
+
+Approved with the protocol. No mark or prediction changes.
+
+- **Clipping.** `v2` clips RSRP, SINR, the UL noise floor, users and PRB utilisation as `v1` does.
+  Rates: the probability `p` is the `v1` value with `v1`'s own limits and injected failures, and
+  the counted rate `Binomial(n, p) / n` lies in [0, 1]. `v1`'s narrow limits (for example a setup
+  success of at least 0.9) are not applied to the count, which would remove the counting noise the
+  model is meant to have. Simulator tests on seeds 1-3 check: no value outside these limits, no
+  value equal to the -9999 glitch sentinel except injected glitches, and NaN only at the missing
+  samples (0.5%), the same hours as in `v1`. Simulator checks only; no detector output on `v2`.
+- **The machine.** The run is not started on a machine that will sleep. An interrupted run resumes
+  under the staging rule of section 6.
