@@ -1,7 +1,7 @@
 """Publish evaluation results to MongoDB for the dashboard (`eval_runs`, `eval_events`).
 
     python -m ran_eval.publish --tune-cache DIR --validate-cache DIR --allow-spent [--dump FILE]
-    python -m ran_eval.publish --load docs/m5b/eval_published.json
+    python -m ran_eval.publish --load docs/m5b/eval_published.json docs/m7/eval_published.json
 
 Nothing here is a new validation. Each run is the committed evaluation of Milestone 5b, scored
 again from its cached feature tables with the frozen rules. If any number differs from
@@ -174,7 +174,7 @@ def main() -> None:
     parser.add_argument("--tune-cache", type=Path)
     parser.add_argument("--validate-cache", type=Path)
     parser.add_argument("--dump", type=Path, help="also write the runs to this file")
-    parser.add_argument("--load", type=Path, help="publish runs from a file written by --dump")
+    parser.add_argument("--load", type=Path, nargs="+", help="publish the runs in these files")
     parser.add_argument("--allow-spent", action="store_true",
                         help="re-score the spent validation range 101-110 (scoring only, no tuning)")
     parser.add_argument("--mongo-uri", default=os.getenv(
@@ -183,8 +183,9 @@ def main() -> None:
     args = parser.parse_args()
     client: Any = MongoClient(args.mongo_uri)
     if args.load:
-        publish(client[args.database], load(args.load))
-        print(f"published the runs in {args.load}")
+        for path in args.load:
+            publish(client[args.database], load(path))
+            print(f"published the runs in {path}")
         return
     if not (args.tune_cache and args.validate_cache):
         sys.exit("error: give --tune-cache and --validate-cache, or --load")

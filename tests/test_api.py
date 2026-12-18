@@ -155,7 +155,7 @@ class TestBasics:
 
     @pytest.mark.parametrize("seed,status", [
         (1, "tuning (in-sample)"), (10, "tuning (in-sample)"), (101, "validation (spent)"),
-        (110, "validation (spent)"), (1001, "locked until Milestone 7"), (1030, "locked until Milestone 7"),
+        (110, "validation (spent)"), (1001, "held-out (spent)"), (1030, "held-out (spent)"),
         (11, "validation (spent for rules_v1)"), (50, "development"),
     ])
     def test_seed_status(self, seed, status):
@@ -383,7 +383,7 @@ class TestEval:
     def test_ranges_state_all_three(self, api):
         ranges = {r["range"]: r["status"] for r in api.get("/eval/ranges").json()}
         assert ranges == {"1-10": "tuning (in-sample)", "101-110": "validation (spent)",
-                          "1001-1030": "locked until Milestone 7"}
+                          "1001-1030": "held-out (spent)"}
 
     def test_runs_are_labelled_with_range_and_status(self, api):
         runs = {r["run_id"]: r for r in api.get("/eval/runs").json()}

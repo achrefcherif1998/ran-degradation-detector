@@ -43,7 +43,8 @@ services:
       - MONGO_URI=mongodb://root:example@mongo:27017/ran?authSource=admin
     command: ["sh", "-c", "python -m ran_detect run --dataset m4_mixed && python -m ran_detect run --dataset m5b_nr"]
 
-  # Loads the evaluation runs that `python -m ran_eval.publish` verified against docs/m5b/*.json.
+  # Loads the evaluation runs that `python -m ran_eval.publish` verified against docs/m5b/*.json; the held-out runs
+  # come from docs/m7/heldout.json (python -m ran_eval.m7_report).
   eval-seed:
     build:
       context: .
@@ -53,7 +54,7 @@ services:
         condition: service_healthy
     environment:
       - MONGO_URI=mongodb://root:example@mongo:27017/ran?authSource=admin
-    command: ["python", "-m", "ran_eval.publish", "--load", "docs/m5b/eval_published.json"]
+    command: ["python", "-m", "ran_eval.publish", "--load", "docs/m5b/eval_published.json", "docs/m7/eval_published.json"]
 
   api:
     build:

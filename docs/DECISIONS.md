@@ -131,3 +131,9 @@ SPEC sections 7-9 are copied from the original `AGENT_PROMPT.md`; the only edits
 - A dataset that fails to build stops the run without writing the output; `--accept-incomplete` records the family as not obtained. This keeps the allowed fix and resume of protocol section 6 possible.
 - Intervals are computed from per-dataset statistics; the harness lists any mark where their pooled value differs from the frozen functions' (none in the rehearsal of arm A).
 
+## Milestone 7: after the run
+
+- **The run is accepted as valid.** One run at `421f9ab`, resumed once after two datasets failed at the harness's folder rename; the rebuilt files matched the first attempt's sha256.
+- **Arm A passes 39 of 41 marks, arm B 13 of 41** (`docs/M7_RESULTS.md`). The cause of the arm B failure is not identified.
+- **Seeds 1001-1030 are spent.** No dashboard dataset is generated from them. The guard in `ran_sim.seeds` stays.
+- **No `rules_v3` without a new reserved validation range,** named before any rule, feature or threshold changes, and approval.

@@ -6,7 +6,7 @@ RANGES: List[Tuple[int, int, str]] = [
     (1, 10, "tuning (in-sample)"),
     (11, 20, "validation (spent for rules_v1)"),
     (101, 110, "validation (spent)"),
-    (1001, 1030, "locked until Milestone 7"),
+    (1001, 1030, "held-out (spent)"),
 ]
 # The three ranges the evaluation views state (docs/DECISIONS.md).
 EVALUATION_RANGES = [(1, 10), (101, 110), (1001, 1030)]

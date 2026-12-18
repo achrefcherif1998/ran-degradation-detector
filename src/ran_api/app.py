@@ -359,7 +359,7 @@ def create_app(get_db: Callable[[], Any] = default_db) -> FastAPI:
     def eval_runs() -> List[Dict[str, Any]]:
         out = []
         for r in get_db().eval_runs.find({}, {"_id": 0, "marks": 1, "run_id": 1, "label": 1, "rules": 1,
-                                              "range": 1, "status": 1}).sort("run_id", 1):
+                                              "range": 1, "status": 1, "arm": 1}).sort("run_id", 1):
             marks = r.pop("marks", [])
             out.append({**r, "marks_passed": sum(bool(m["passes"]) for m in marks), "marks_total": len(marks)})
         return out

@@ -6,3 +6,4 @@
 **/*.egg-info
 !dashboard
 !docs/m5b/eval_published.json
+!docs/m7/eval_published.json

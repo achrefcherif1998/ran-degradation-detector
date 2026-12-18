@@ -9,7 +9,8 @@ def pick_run(ctx: Context, key: str) -> dict:
     runs = api.get("/eval/runs")
     labels = {r["run_id"]: prep.run_label(r) for r in runs}
     ids = list(labels)
-    index = ids.index(ctx.run) if ctx.run in ids else (ids.index("m5b-validate-rules_v2") if "m5b-validate-rules_v2" in ids else 0)
+    preferred = [i for i in (ctx.run, "m7-a-rules_v2", "m5b-validate-rules_v2") if i in ids]
+    index = ids.index(preferred[0]) if preferred else 0
     choice = st.selectbox("Evaluation run", ids, index=index, format_func=lambda i: labels[i], key=key)
     return api.get(f"/eval/runs/{choice}")
 
@@ -20,7 +21,8 @@ def render(ctx: Context) -> None:
     components.ranges_caption()
     run = pick_run(ctx, "run_eval")
     passed = sum(m["passes"] for m in run["marks"])
-    st.subheader(f"Seeds {run['range']}: {run['status']}")
+    arm = f", arm {run['arm']}" if run.get("arm") else ""
+    st.subheader(f"Seeds {run['range']}: {run['status']}{arm}")
     st.caption(f"{run['label']}. {passed} of {len(run['marks'])} marks pass."
                + (" This range is spent for rules_v2: it was run once and is not to be tuned against."
                   if "spent" in run["status"] else " In-sample: the rules were tuned on these seeds."

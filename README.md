@@ -2,6 +2,14 @@
 
 Synthetic 4G/5G cell KPI generator with rules-based degradation detection.
 
+**Held-out result** (seeds 1001-1030, frozen rules, one run; [full results](docs/M7_RESULTS.md)):
+
+- **Arm A, the first simulator: 39 of 41 pre-registered marks.** About **1.4 false episodes per 100 cells per week** on healthy datasets (1.43, 95% interval 1.22-1.68), which misses the mark of 1.30.
+- **Arm B, a second traffic and noise model: 13 of 41.** 38 false episodes per 100 cells per week (37.8, 36.8-38.6). The cause is not identified, and `rules_v2` has to be treated as specific to the first simulator.
+- Arm B tests traffic and noise shape, not different physics: both models share the KPI relationships and the same author.
+
+All data is synthetic. The arms are never pooled.
+
 ## Quick Start
 
 ```bash
@@ -202,7 +210,7 @@ Marks were [committed before tuning](docs/M5B_PROTOCOL.md), tuned on seeds 1-10 
 
 Read the three misses and the thin margins together:
 
-- **False episodes are about 1.3 per 100 cells per week** (1.26, 95% interval 0.93-1.67), so the healthy mark of 1.30 passed narrowly; another ten seeds could land on either side. Low density is 1.25 (0.91-1.63).
+- **False episodes on these ten seeds were 1.26 per 100 cells per week** (95% interval 0.93-1.67), so the healthy mark of 1.30 passed narrowly. Low density was 1.25 (0.91-1.63). The held-out run of Milestone 7, on 30 seeds, gives 1.43 (1.22-1.68): a miss.
 - **Drift, all events versus the marked subsets.** The marks judge detection from 2 dB effective and typing from 4 dB; over all 80 drift events the numbers are lower:
 
   | | Events | Detected | Typed |
@@ -228,7 +236,7 @@ The other marks (time to worklist per type, precision@10, stadiums, holidays, pl
 | `GET /ground_truth` | injected events, labelled synthetic; the only endpoint that serves them |
 | `GET /eval/ranges`, `/eval/runs`, `/eval/runs/{id}`, `/eval/events`, `/eval/limitations` | evaluation runs, each with its seed range and status; per-event outcomes; the drift limitation |
 
-The detector job stores the baseline it scored against in `baselines`, so the band drawn is the one used. Evaluation runs are published by `python -m ran_eval.publish`, which re-scores the cached 5b runs and stops if any number differs from `docs/m5b/tune.json` or `validate.json`; all four runs (`rules_v1` and `rules_v2`, seeds 1-10 and 101-110) reproduce. The verified runs are in `docs/m5b/eval_published.json`, which Compose loads.
+The detector job stores the baseline it scored against in `baselines`, so the band drawn is the one used. Evaluation runs are published by `python -m ran_eval.publish`, which re-scores the cached 5b runs and stops if any number differs from `docs/m5b/tune.json` or `validate.json`; all four runs (`rules_v1` and `rules_v2`, seeds 1-10 and 101-110) reproduce. The verified runs are in `docs/m5b/eval_published.json`. The two held-out runs (`rules_v2`, one per arm) are in `docs/m7/eval_published.json`, written from `docs/m7/heldout.json` by `python -m ran_eval.m7_report`. Compose loads both files.
 
 | Page | What it shows |
 |---|---|
@@ -243,11 +251,11 @@ Things to know when reading the dashboard:
 
 - **The demo datasets are deliberately fault-dense.** `m4_mixed` and `m5b_nr` inject many faults and benign events into six weeks so that every page has something to show. The share of cells on the worklist (68 of 280 at the window in the screenshot) is not what to expect from a real network; false-alarm rates are measured separately, on healthy and low-density datasets (see Milestone 5b).
 - **Unexplained alerts.** An alert that no fault type matches is labelled `unexplained` and says why it is listed: how many consecutive windows it has lasted, or that several KPIs shifted far together. They are common: 706 of the 2,770 listed cell-windows in `m5b_nr`. The stored detection does not name the KPIs involved.
-- **Seed ranges.** Every evaluation view states its range and status, from `/eval/ranges`: 1-10 tuning (in-sample), 101-110 validation (spent), 1001-1030 locked until Milestone 7. The dashboard datasets are seed 1, so they are in-sample too.
+- **Seed ranges.** Every evaluation view states its range and status, from `/eval/ranges`: 1-10 tuning (in-sample), 101-110 validation (spent), 1001-1030 held-out (spent). The dashboard datasets are seed 1, so they are in-sample too.
 - **The drift limitation** (0.64 detected and 0.48 typed over all drift events; 0.868 from 2 dB and 0.875 typed from 4 dB) is shown on the Worklist, Evaluation and Drift pages. The text comes from `/eval/limitations`.
 - **Ground truth** is off by default and appears only behind the sidebar overlay, labelled synthetic.
 - **Calibration** is descriptive. No pass mark refers to it, and the match score is not a probability.
-- The drift page uses the Milestone 5b runs only (seeds 1-10 and 101-110). Milestone 5's seeds 11-20 are not in it.
+- The drift page offers the Milestone 5b and Milestone 7 runs. Milestone 5's seeds 11-20 are not in it. The drift limitation box still quotes seeds 101-110.
 
 Screenshots, from the Compose stack (`m5b_nr`, window end 2024-07-06; the evaluation pages use `m4_mixed`):
 
@@ -286,17 +294,21 @@ Milestone 4: Feature extraction (two pre-registered pass marks missed, replaceme
 Milestone 5: Rules and severity (17 of 22 pre-registered pass marks, see above)
 Milestone 5b: `rules_v2`, NR faults, cross-technology checks (38 of 41 pre-registered pass marks, see above)
 Milestone 6: API and dashboard (no rule, feature or threshold changed; see above)
+Milestone 7: held-out evaluation (arm A 39 of 41 marks, arm B 13 of 41, see below)
 
-## Milestone 7: held-out evaluation (not yet run)
+## Milestone 7: held-out evaluation
 
-The protocol, marks and predictions are in [`docs/M7_PROTOCOL.md`](docs/M7_PROTOCOL.md). Seeds 1001-1030 have not been generated.
+The protocol, marks and predictions are in [`docs/M7_PROTOCOL.md`](docs/M7_PROTOCOL.md), committed before the run. Results are in [`docs/M7_RESULTS.md`](docs/M7_RESULTS.md): every mark next to seeds 101-110, the prediction scorecard (2 of 6 right for arm A, 3 of 6 for arm B) and what is reported without marks.
 
-```bash
-python -m ran_eval.m7 rehearse-a   # arm A on seeds 1-10; writes docs/m7/reference_sha256.txt
-python -m ran_eval.m7 rehearse-b   # arm B on seeds 1-10; prints completion only
-```
+| | Arm A | Arm B |
+|---|---|---|
+| Marks passed | 39 of 41 | 13 of 41 |
+| Healthy false episodes /100 cells/week (<= 1.30) | 1.43 | 37.8 |
+| Low-density precision (>= 0.45) | 0.47 | 0.037 |
 
-The one run is `python -m ran_eval.m7 run` with `RAN_ALLOW_HELDOUT_SEEDS=1`. Do not start it on a machine that will sleep; an interrupted run resumes from `results/m7/staging`.
+Arm B tests traffic and noise shape, not different physics: both models share the KPI relationships and the same author. The cause of its failure is not identified.
+
+**Seeds 1001-1030 are spent.** `python -m ran_eval.m7 run` refuses to run while `docs/m7/heldout.json` exists.
 
 ## Roadmap
 

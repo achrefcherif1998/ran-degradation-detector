@@ -113,16 +113,21 @@ def marks_rows(run: Mapping[str, Any]) -> List[Dict[str, Any]]:
     for m in run["marks"]:
         key = m["metric"].removeprefix("mixed/")
         ci = intervals.get(key) if m["metric"].startswith("mixed/") else None
+        ci = m.get("interval", ci)  # held-out runs carry each mark's own interval
+        # None is a delay that was never reached.
         rows.append({
-            "mark": m["metric"], "required": m["mark"], "value": round(m["value"], 3),
-            "95% interval": f"{ci[0]:.2f}-{ci[1]:.2f}" if ci else "",
+            "mark": m["metric"], "required": m["mark"],
+            "value": None if m["value"] is None else round(m["value"], 3),
+            "95% interval": "-".join("never" if x is None else f"{x:.2f}" for x in ci) if ci else "",
+            "narrow": "narrow" if m.get("narrow") else "",
             "result": "pass" if m["passes"] else "MISS",
         })
     return rows
 
 
 def run_label(run: Mapping[str, Any]) -> str:
-    return f"seeds {run['range']}, {run['status']}: {run['rules']}"
+    arm = f", arm {run['arm']}" if run.get("arm") else ""
+    return f"seeds {run['range']}, {run['status']}{arm}: {run['rules']}"
 
 
 def confusion_matrix(run: Mapping[str, Any]) -> Tuple[List[str], List[str], List[List[float]]]:
