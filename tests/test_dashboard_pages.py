@@ -189,6 +189,11 @@ def test_drift_page_shows_all_event_and_marked_numbers_side_by_side() -> None:
     assert table["events"].sum() == 3  # the m5b_nr event is left out
 
 
+def test_the_drift_page_has_no_window_end_slider() -> None:
+    assert [s.label for s in run_page("worklist").select_slider] == ["Window end"]
+    assert not run_page("drift").select_slider
+
+
 def test_the_dashboard_has_no_database_access() -> None:
     for path in Path(APP).parent.rglob("*.py"):
         imported = {n.name.split(".")[0] for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))

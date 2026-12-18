@@ -230,6 +230,44 @@ class TestWorklist:
         assert "ground" not in text and "drift_01" not in text and "synthetic" not in text
 
 
+class TestUnexplained:
+    """An alert no fault type matches still says why it is where it is."""
+
+    @pytest.fixture()
+    def unexplained(self, db):
+        ends = [E2 - timedelta(hours=6 * i) for i in range(5)]
+        docs = [detection("4G_x", "lte", e, 0.9, drift=0.05) for e in ends]
+        docs.append(detection("4G_y", "lte", E2, 0.8, drift=0.05))
+        docs.append(detection("4G_z", "lte", E2, 0.2, "watch", drift=0.05))
+        db.detections.insert_many(docs)
+        yield
+        db.detections.delete_many({"cell_name": {"$in": ["4G_x", "4G_y", "4G_z"]}})
+
+    def rows(self, api):
+        items = get(api, "/worklist", end=E2.isoformat(), include="watch,pending")["items"]
+        return {i["cell_name"]: i for i in items}
+
+    def test_a_long_running_alert_states_how_long(self, api, unexplained):
+        row = self.rows(api)["4G_x"]
+        assert row["matched"] is False
+        assert row["reason"] == "no fault type matches; alert in 5 consecutive 6 h windows"
+
+    def test_a_young_one_on_the_list_came_by_the_fast_path(self, api, unexplained):
+        reason = self.rows(api)["4G_y"]["reason"]
+        assert reason == "no fault type matches; listed without waiting because several KPIs shifted far together"
+
+    def test_a_held_back_one_says_it_is_waiting(self, api, unexplained):
+        assert "waits for 4 consecutive windows" in self.rows(api)["4G_z"]["reason"]
+
+    def test_a_matched_alert_has_no_reason(self, api):
+        row = self.rows(api)["4G_a"]
+        assert row["matched"] is True and row["reason"] is None
+
+    def test_cells_say_whether_the_type_matched(self, api):
+        cells = {c["cell_name"]: c for c in get(api, "/cells/lte")}
+        assert cells["4G_a"]["latest"]["matched"] is True
+
+
 class TestDetectionsAndCells:
     def test_detections_filters(self, api):
         assert len(get(api, "/detections", scorer="rules_v2")) == 7

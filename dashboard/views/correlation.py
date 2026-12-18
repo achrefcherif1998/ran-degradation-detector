@@ -46,5 +46,5 @@ def render(ctx: Context) -> None:
                   for n in (cell, partner)}
     for n, found in detections.items():
         st.markdown(f"**{n}**")
-        for line in (found[0]["evidence"] if found else ["no alert at this window end"]):
+        for line in (prep.evidence_lines(found[0]) if found else ["no alert at this window end"]):
             st.write(f"- {line}")

@@ -16,7 +16,7 @@ def render(ctx: Context, tech: str) -> None:
     rows = [{
         "cell": c["cell_name"], "site": c["site"], "area": c["area_type"], "duplex": c["duplex_mode"],
         "anchor": c["anchor_lte_cell"] or "", "severity": (c["latest"] or {}).get("severity"),
-        "type": (c["latest"] or {}).get("top_type", ""), "state": (
+        "type": prep.type_label(c["latest"]) if c["latest"] else "", "state": (
             "hidden" if (c["latest"] or {}).get("hidden") else (c["latest"] or {}).get("status", "")),
     } for c in cells]
     frame = pd.DataFrame(rows).sort_values("severity", ascending=False, na_position="last")
@@ -53,7 +53,7 @@ def drill(ctx: Context, tech: str, cell: str) -> None:
             st.write("No alert for this cell at this window end.")
     with right:
         st.markdown("**Evidence**")
-        for line in (detection[0]["evidence"] if detection else []):
+        for line in (prep.evidence_lines(detection[0]) if detection else []):
             st.write(f"- {line}")
         st.markdown("**Parameter changes (change_log)**")
         changes = api.get(f"/changes/{cell}", dataset_id=ctx.dataset)

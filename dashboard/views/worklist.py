@@ -24,7 +24,7 @@ def render(ctx: Context) -> None:
     st.dataframe(pd.DataFrame(prep.worklist_rows(wl["items"], truth)), hide_index=True, width="stretch")
     with st.expander("All evidence"):
         for i in wl["items"]:
-            st.markdown(f"**{i['cell_name']}** ({i['top_type']}, severity {i['severity']:.2f})")
-            for line in i["evidence"]:
+            st.markdown(f"**{i['cell_name']}** ({prep.type_label(i)}, severity {i['severity']:.2f})")
+            for line in prep.evidence_lines(i):
                 st.write(f"- {line}")
     components.ranges_caption()

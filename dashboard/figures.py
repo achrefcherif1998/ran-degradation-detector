@@ -85,7 +85,7 @@ def map_figure(cells: Sequence[Mapping[str, Any]], truth: Sequence[str] = (), *,
     for tech, size in (("lte", 10), ("nr", 15)):
         rows = [c for c in cells if c["tech"] == tech]
         severity = [c["latest"]["severity"] if c["latest"] and not c["latest"]["hidden"] else 0.0 for c in rows]
-        text = [f"{c['cell_name']}<br>severity {s:.2f}<br>{(c['latest'] or {}).get('top_type', 'no alert')}"
+        text = [f"{c['cell_name']}<br>severity {s:.2f}<br>{prep.type_label(c['latest']) if c['latest'] else 'no alert'}"
                 f" ({(c['latest'] or {}).get('status', '-')})" for c, s in zip(rows, severity, strict=True)]
         fig.add_trace(scatter(**coords(rows), mode="markers", name=tech.upper(), text=text, hoverinfo="text",
                               marker={"size": size, "color": severity, "colorscale": "YlOrRd", "cmin": 0, "cmax": 1,

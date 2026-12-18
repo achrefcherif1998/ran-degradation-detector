@@ -241,6 +241,8 @@ The detector job stores the baseline it scored against in `baselines`, so the ba
 
 Things to know when reading the dashboard:
 
+- **The demo datasets are deliberately fault-dense.** `m4_mixed` and `m5b_nr` inject many faults and benign events into six weeks so that every page has something to show. The share of cells on the worklist (68 of 280 at the window in the screenshot) is not what to expect from a real network; false-alarm rates are measured separately, on healthy and low-density datasets (see Milestone 5b).
+- **Unexplained alerts.** An alert that no fault type matches is labelled `unexplained` and says why it is listed: how many consecutive windows it has lasted, or that several KPIs shifted far together. They are common: 706 of the 2,770 listed cell-windows in `m5b_nr`. The stored detection does not name the KPIs involved.
 - **Seed ranges.** Every evaluation view states its range and status, from `/eval/ranges`: 1-10 tuning (in-sample), 101-110 validation (spent), 1001-1030 locked until Milestone 7. The dashboard datasets are seed 1, so they are in-sample too.
 - **The drift limitation** (0.64 detected and 0.48 typed over all drift events; 0.868 from 2 dB and 0.875 typed from 4 dB) is shown on the Worklist, Evaluation and Drift pages. The text comes from `/eval/limitations`.
 - **Ground truth** is off by default and appears only behind the sidebar overlay, labelled synthetic.

@@ -4,12 +4,14 @@ Ground truth is served only by `/ground_truth`, and evaluation results only unde
 The detector endpoints never include either.
 """
 import os
+from datetime import timedelta
 from typing import Any, Callable, Dict, List, Literal, Optional
 
 import numpy as np
 from fastapi import FastAPI, HTTPException
 from pymongo import MongoClient
 
+from ran_detect.rules import DETECTOR_CONFIG_PATH, load_rules
 from ran_detect.runner import DISPLAY_KPIS
 
 from .ranges import evaluation_ranges, seed_status
@@ -54,6 +56,43 @@ def _values(series: List[Any]) -> List[Optional[float]]:
 
 def create_app(get_db: Callable[[], Any] = default_db) -> FastAPI:
     app = FastAPI(title="RAN degradation detector", version="0.6.0")
+    # Read only to put alerts that match no type into words; nothing is scored here.
+    rules = load_rules(DETECTOR_CONFIG_PATH)
+    report_score = rules.evidence.report_score
+
+    def matched(scores: Dict[str, float]) -> bool:
+        return _top(scores)[1] >= report_score
+
+    def run_length(db: Any, d: Dict[str, Any], step_hours: int) -> int:
+        """Consecutive window ends up to this one with a visible alert, as the watch rule counts them."""
+        end, count = d["window"]["end"], 0
+        for earlier in db.detections.find(
+            {"dataset_id": d["dataset_id"], "scorer": d["scorer"], "cell_name": d["cell_name"],
+             "window.end": {"$lte": end}}, {"window.end": 1, "hidden": 1},
+        ).sort("window.end", -1):
+            if earlier["hidden"] or earlier["window"]["end"] != end - timedelta(hours=step_hours * count):
+                break
+            count += 1
+        return count
+
+    def reason(db: Any, d: Dict[str, Any]) -> Optional[str]:
+        """Why an alert that no fault type matches is where it is; None when a type does match."""
+        if matched(d["scores"]):
+            return None
+        head, watch = "no fault type matches", rules.watch
+        if d["hidden"]:
+            return f"{head}; hidden as a stadium event or holiday"
+        if d["status"] == "cause_pending":
+            return f"{head}; younger than about 24 h, cause pending"
+        if watch is None:
+            return head
+        if d["status"] == "watch":
+            return f"{head}; weak alert, waits for {watch.windows} consecutive windows"
+        run = run_length(db, d, int(watch.step_hours))
+        if run >= watch.windows:
+            return f"{head}; alert in {run} consecutive {int(watch.step_hours)} h windows"
+        # Unmatched, listed and younger than the watch period: only the fast path lets that happen.
+        return f"{head}; listed without waiting because several KPIs shifted far together"
 
     def dataset_db(dataset_id: str) -> Any:
         db = get_db()
@@ -79,13 +118,14 @@ def create_app(get_db: Callable[[], Any] = default_db) -> FastAPI:
 
         return datetime.fromisoformat(end) if end else latest_end(db, dataset_id, scorer)
 
-    def detection_row(d: Dict[str, Any]) -> Dict[str, Any]:
+    def detection_row(db: Any, d: Dict[str, Any]) -> Dict[str, Any]:
         top, score = _top(d["scores"])
         return {
             "cell_name": d["cell_name"], "tech": d["tech"], "severity": d["severity"], "status": d["status"],
             "hidden": d["hidden"], "top_type": top, "top_score": score, "scores": d["scores"],
             "evidence": d["evidence"], "also_affects": d["also_affects"], "window": d["window"],
             "benign_likelihood": d["benign_likelihood"],
+            "matched": matched(d["scores"]), "reason": reason(db, d),
         }
 
     def kpi_names(kpis: str) -> List[str]:
@@ -175,7 +215,7 @@ def create_app(get_db: Callable[[], Any] = default_db) -> FastAPI:
             if d:
                 top, score = _top(d["scores"])
                 row["latest"] = {"severity": d["severity"], "top_type": top, "top_score": score,
-                                 "status": d["status"], "hidden": d["hidden"]}
+                                 "status": d["status"], "hidden": d["hidden"], "matched": matched(d["scores"])}
             out.append(row)
         return out
 
@@ -200,7 +240,7 @@ def create_app(get_db: Callable[[], Any] = default_db) -> FastAPI:
         if window:
             query["window.end"] = window
         found = db.detections.find(query).sort([("window.end", 1), ("cell_name", 1)])
-        return [detection_row(d) for d in found]
+        return [detection_row(db, d) for d in found]
 
     @app.get("/worklist")
     def worklist(
@@ -234,7 +274,7 @@ def create_app(get_db: Callable[[], Any] = default_db) -> FastAPI:
             for d in group:
                 if d["severity"] < min_severity:
                     continue
-                row = detection_row(d)
+                row = detection_row(db, d)
                 row["held_back"] = d["status"] if label else None
                 items.append(row)
         for rank, row in enumerate(items, 1):

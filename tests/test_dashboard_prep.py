@@ -120,5 +120,14 @@ def test_the_table_shows_the_evidence_of_the_top_type() -> None:
     assert prep.headline({"top_type": "x", "evidence": []}) == ""
 
 
+def test_an_unmatched_alert_is_shown_as_unexplained_with_its_reason() -> None:
+    item = {"rank": 7, "tech": "lte", "cell_name": "4G_a", "severity": 0.9, "top_type": "step_change",
+            "top_score": 0.06, "evidence": [], "also_affects": [], "held_back": None, "matched": False,
+            "reason": "no fault type matches; alert in 22 consecutive 6 h windows"}
+    (row,) = prep.worklist_rows([item])
+    assert row["type"] == "unexplained" and row["evidence"] == item["reason"]
+    assert prep.evidence_lines(item) == [item["reason"]]
+
+
 def test_share_rounds_half_up() -> None:
     assert prep.share(0.475) == "0.48" and prep.share(0.6375) == "0.64" and prep.share(0.868, 3) == "0.868"

@@ -34,7 +34,9 @@ def main() -> None:
         info = next(d for d in datasets if d["dataset_id"] == dataset_id)
         st.caption(f"Seed {info['seed']}: {info['range_status']}")
         ends = prep.window_ends(info["date_range"])
-        end = st.select_slider("Window end", ends, value=query["end"] if query.get("end") in ends else ends[-1])
+        end = ends[-1]
+        if page != "Drift vs effective dB":  # that page shows evaluation runs, not one window
+            end = st.select_slider("Window end", ends, value=query["end"] if query.get("end") in ends else ends[-1])
         severity = st.slider("Minimum severity", 0.0, 1.0, float(query.get("severity", 0.0)), 0.05)
         overlay = st.checkbox(f"Show {components.TRUTH_LABEL} overlay", value=query.get("overlay") == "1",
                               help="Injected faults, never seen by the detector. Off by default.")
