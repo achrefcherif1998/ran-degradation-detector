@@ -468,4 +468,8 @@ def build_injections(spec: ScenarioFile, cells: Sequence[CellConfig]) -> Injecti
             _inject_step_change(inj, spec.dataset, scenario, cells)
         else:
             _inject_congestion(inj, spec.dataset, scenario, cells)
+    if spec.dataset.model != "v1":
+        # The generator takes the model with the other per-cell arguments.
+        for cell in cells:
+            inj.hooks.setdefault(cell.name, {})["model"] = spec.dataset.model  # type: ignore[assignment]
     return inj

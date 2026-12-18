@@ -1,0 +1,102 @@
+# Milestone 7 arm A: config/scenarios/m4_mixed.yaml with allow_fewer on every event (docs/M7_PROTOCOL.md).
+# All scenario types in one dataset, for feature separation (Milestone 4).
+#
+# Targets, start days and onset hours are drawn per seed, because the seed also generates the
+# topology. Every onset hour avoids the 6-hour window grid. Events do not share cells.
+# Development seeds only. Seeds 1001-1030 are held out until Milestone 7 (docs/DECISIONS.md).
+dataset:
+  id: m4_mixed
+  seed: 1
+  start: 2024-06-03 # a Monday, in duct season
+  days: 42
+  warmup_days: 21
+
+randomize:
+  start_days: [24, 36] # later bound is lowered where needed for the event to fit
+  events:
+    # Drawn in this order: the scarcest targets first, then the events that touch the most cells.
+    - type: interference_drift
+      allow_fewer: true
+      count: 8
+      select: {tech: lte, duplex: TDD, area_type: coastal}
+      start_hours: [8, 9, 10, 11, 13, 14, 15]
+      params:
+        duration_days: {range: [9, 12]}
+        ramp_days: {range: [3, 8]}
+        peak_db: {range: [12.0, 16.0]}
+        spill: 0.0
+
+    - type: handover_cluster
+      allow_fewer: true
+      count: 8
+      unlogged: 2
+      select: {tech: lte}
+      max_cells: 8 # a target listed by many cells would leave no room for other events
+      start_hours: [1, 2, 3, 4, 5, 7, 8, 9, 10, 11]
+      params:
+        duration_days: {range: [5, 8]}
+        failure_rate: {range: [0.25, 0.40]}
+
+    - type: coverage_hole
+      allow_fewer: true
+      count: 8
+      unlogged: 2
+      select: {tech: lte}
+      start_hours: [1, 2, 3, 4, 5, 7, 8, 9, 10, 11]
+      params:
+        duration_days: {range: [5, 8]}
+        extra_downtilt_deg: {range: [4.0, 7.0]}
+        rsrp_loss_db: {range: [8.0, 12.0]}
+        absorbing_neighbors: 2
+
+    - type: congestion
+      allow_fewer: true
+      count: 8
+      select: {tech: lte}
+      start_hours: [19, 20, 21]
+      params:
+        duration_days: {range: [9, 12]}
+        ramp_days: {range: [3, 8]}
+        peak_multiplier: {range: [1.7, 2.2]}
+        hours: [17, 23]
+
+    - type: step_change
+      allow_fewer: true
+      count: 8
+      unlogged: 2
+      select: {tech: lte}
+      start_hours: [1, 2, 3, 4, 5, 7, 8, 9, 10, 11]
+      params:
+        duration_days: {range: [5, 8]}
+        tx_power_offset_db: {range: [-10.0, -6.0]}
+
+    - type: stadium_spike
+      allow_fewer: true
+      count: 8
+      select: {tech: lte}
+      start_hours: [13, 14, 15, 16, 17, 19]
+      event_hours: 4
+      params:
+        duration_days: 1
+        event_days: [0]
+        peak_multiplier: {range: [2.2, 3.0]}
+
+    - type: public_holiday
+      allow_fewer: true
+      count: 1
+      select: {tech: lte}
+      all_cells: true
+      start_hours: [1, 2, 3, 4, 5]
+      params:
+        duration_days: 1
+        load_factor: {range: [0.55, 0.70]}
+
+    - type: public_holiday
+      allow_fewer: true
+      count: 1
+      select: {tech: nr}
+      all_cells: true
+      start_hours: [1, 2, 3, 4, 5]
+      params:
+        duration_days: 1
+        load_factor: {range: [0.55, 0.70]}

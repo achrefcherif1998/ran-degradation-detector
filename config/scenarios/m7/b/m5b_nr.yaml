@@ -1,0 +1,75 @@
+# Milestone 7 arm B: config/scenarios/m5b_nr.yaml with model v2, wider ranges (docs/M7_PROTOCOL.md).
+# NR faults, co-sited ducts and handover decoys (docs/M5B_PROTOCOL.md).
+# Drawn per seed, like m4_mixed. Events do not share cells. Where a seed's topology has too few
+# eligible cells for an event marked allow_fewer, the dataset gets as many as fit.
+dataset:
+  id: m5b_nr
+  model: v2
+  seed: 1
+  start: 2024-06-03 # a Monday, in duct season
+  days: 42
+  warmup_days: 21
+
+randomize:
+  start_days: [24, 36]
+  events:
+    # One duct on an n78 cell and one on an LTE TDD cell of the same site, same weather.
+    - type: interference_drift
+      allow_fewer: true
+      count: 3
+      cosited_with: {tech: lte, duplex: TDD, area_type: coastal}
+      min_effective_db: 4.0
+      select: {tech: nr, duplex: TDD, area_type: coastal}
+      start_hours: [8, 9, 10, 11, 13, 14, 15]
+      params:
+        duration_days: {range: [7, 14]}
+        ramp_days: {range: [2, 10]}
+        peak_db: {range: [8.0, 16.0]}
+        spill: 0.0
+
+    - type: interference_drift
+      allow_fewer: true
+      count: 3
+      min_effective_db: 4.0
+      select: {tech: nr, duplex: TDD, area_type: coastal}
+      start_hours: [8, 9, 10, 11, 13, 14, 15]
+      params:
+        duration_days: {range: [7, 14]}
+        ramp_days: {range: [2, 10]}
+        peak_db: {range: [8.0, 16.0]}
+        spill: 0.0
+
+    - type: handover_decoy
+      allow_fewer: true
+      count: 3
+      select: {tech: lte}
+      max_cells: 28
+      start_hours: [1, 2, 3, 4, 5, 7, 8, 9, 10, 11]
+      params:
+        kind: x2_fault
+        duration_days: {range: [3, 8]}
+        failure_rate: {range: [0.15, 0.40]}
+
+    - type: handover_decoy
+      allow_fewer: true
+      count: 3
+      select: {tech: lte}
+      max_cells: 9
+      start_hours: [1, 2, 3, 4, 5, 7, 8, 9, 10, 11]
+      params:
+        kind: target_coverage_hole
+        duration_days: {range: [3, 8]}
+        failure_rate: {range: [0.15, 0.40]}
+        rsrp_loss_db: {range: [5.0, 12.0]}
+
+    - type: coverage_hole
+      allow_fewer: true
+      count: 6
+      unlogged: 2
+      select: {tech: nr}
+      start_hours: [1, 2, 3, 4, 5, 7, 8, 9, 10, 11]
+      params:
+        duration_days: {range: [3, 8]}
+        extra_downtilt_deg: {range: [3.0, 7.0]}
+        rsrp_loss_db: {range: [5.0, 12.0]}
+        absorbing_neighbors: 2

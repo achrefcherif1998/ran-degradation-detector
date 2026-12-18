@@ -7,6 +7,7 @@ import pandas as pd
 from pymongo import MongoClient
 from scipy.signal import lfilter
 
+from . import model_v2
 from .change_log import build_change_log
 from .handover import handover_class, pair_weights
 from .injectors import Injections, build_injections
@@ -66,7 +67,7 @@ NR_ONLY_COLS = [
 
 
 def calendar_factors(
-    area_type: str, day_seed: int, hours: int, *, weekend: bool = True
+    area_type: str, day_seed: int, hours: int, *, weekend: bool = True, model: str = "v1"
 ) -> np.ndarray:
     """Hourly load multiplier shared by all cells of an area type.
 
@@ -76,7 +77,10 @@ def calendar_factors(
     cfg = _load_topology_config()["area_params"][area_type]
     days = -(-hours // 24)
     rng = np.random.default_rng([day_seed, zlib.crc32(area_type.encode())])
-    daily = np.clip(rng.normal(1.0, cfg["day_variation_sigma"], days), 0.9, 1.1)
+    sigma, clip = cfg["day_variation_sigma"], (0.9, 1.1)
+    if model == "v2":
+        sigma, clip = model_v2.DAY_SIGMA, model_v2.DAY_CLIP
+    daily = np.clip(rng.normal(1.0, sigma, days), *clip)
     if weekend:
         daily[np.arange(days) % 7 >= 5] *= cfg["weekend_factor"]
     return np.repeat(daily, 24)[:hours]
@@ -101,6 +105,7 @@ def generate_kpi_series(
     bandwidth_factor: float | np.ndarray = 1.0,
     ho_intra_failure: float | np.ndarray = 0.0,
     ho_inter_failure: float | np.ndarray = 0.0,
+    model: str = "v1",
 ) -> pd.DataFrame:
     """Generate hourly KPIs from latent variables for one cell.
 
@@ -134,16 +139,27 @@ def generate_kpi_series(
     rng = np.random.default_rng(seed)
 
     timestamps = pd.date_range(start=start, periods=hours, freq="h")
+    # `v2` draws from its own generator: the `v1` stream below is consumed either way.
+    v2 = model == "v2"
+    extra = np.random.default_rng([seed, zlib.crc32(cell.name.encode()), 22])
 
     # --- Latent variables ---
     # Base diurnal: night low (~0.6), busy hour high (~1.4)
     base_diurnal = params["diurnal_mult"]
     # Per-hour noise: small so diurnal shape stays realistic
-    diurnal_profile = base_diurnal * rng.normal(1, 0.03, hours)
+    load_noise = rng.normal(1, 0.03, hours)
+    if v2:
+        base_diurnal = model_v2.daily_shape(
+            base_diurnal[:24], seed if day_seed is None else day_seed, cell.name, hours
+        )
+        load_noise = 1 + 0.03 * model_v2.ar1_t(extra, hours)
+    diurnal_profile = base_diurnal[:hours] * load_noise
     diurnal_profile = np.clip(diurnal_profile, 0.2, 2.5)
     if day_seed is not None:
         check_dataset_seed(day_seed)
-    calendar = calendar_factors(cell.area_type, seed if day_seed is None else day_seed, hours)
+    calendar = calendar_factors(
+        cell.area_type, seed if day_seed is None else day_seed, hours, model=model
+    )
 
     # TDD capacity layer carries more traffic than FDD
     tdd_mult = params.get("tdd_load_multiplier", 2.0) if cell.duplex_mode == "TDD" else 1.0
@@ -171,7 +187,10 @@ def generate_kpi_series(
     path_loss_drift = drift_std * lfilter([1.0], [1.0, -phi], innovations)
     path_loss = path_loss_drift + rsrp_offset_db
     # The uplink sees path loss only; the reported (DL) RSRP also sees transmit power.
-    rsrp_path = params["rsrp_mu"] + rng.normal(0, params["rsrp_sigma"], hours) + path_loss
+    rsrp_noise = rng.normal(0, params["rsrp_sigma"], hours)
+    if v2:
+        rsrp_noise = params["rsrp_sigma"] * model_v2.t_noise(extra, hours)
+    rsrp_path = params["rsrp_mu"] + rsrp_noise + path_loss
     rsrp = np.clip(rsrp_path + tx_power_offset_db, -120, -50)
 
     # DL interference as latent variable. Not wired into any KPI yet; the draw is kept
@@ -182,9 +201,12 @@ def generate_kpi_series(
         -70,
     )
 
+    floor_noise = rng.normal(0, params["noise_floor_sigma"], hours)
+    if v2:
+        floor_noise = params["noise_floor_sigma"] * model_v2.ar1_t(extra, hours)
     noise_floor = np.clip(
         params["noise_floor_mu"]
-        + rng.normal(0, params["noise_floor_sigma"], hours)
+        + floor_noise
         + ul_noise_offset_db,
         -120,
         -70,
@@ -205,9 +227,12 @@ def generate_kpi_series(
     db_per_prb = -r / np.sqrt(1 - r**2) * other_sinr_std / max(float(healthy_prb.std()), 1.0)
 
     sinr_ul = np.clip(np.clip(rsrp_path, -120, -50) - noise_floor, -20, 30)
+    dl_noise = rng.normal(0, sinr_noise_std, hours)
+    if v2:
+        dl_noise = sinr_noise_std * model_v2.t_noise(extra, hours)
     sinr_dl = np.clip(
         params["sinr_mu"]
-        + rng.normal(0, sinr_noise_std, hours)
+        + dl_noise
         + (path_loss + tx_power_offset_db) * 0.5
         - db_per_prb * (prb_util_dl - healthy_prb.mean()),
         -20,
@@ -325,6 +350,26 @@ def generate_kpi_series(
     missing_mask = rng.random(hours) < MISSING_SAMPLE_RATE
     glitch_mask = rng.random(hours) < GLITCH_RATE
 
+    smooth_ho = None
+    if v2:
+        users = rrc_users_avg.astype(float)
+        ho_attempts = extra.poisson(users)
+        smooth_ho = model_v2.SmoothRates(intra=ho_intra_sr.copy(), inter=ho_inter_sr.copy())
+        rates = {
+            "rrc_setup_sr": rrc_setup_sr, "erab_setup_sr": erab_setup_sr,
+            "erab_drop_rate": erab_drop_rate, "volte_cssr": volte_cssr,
+            "volte_drop_rate": volte_drop_rate, "ho_intra_sr": ho_intra_sr,
+            "ho_inter_sr": ho_inter_sr, "sgnb_addition_sr": sgnb_addition_sr,
+            "scg_drop_rate": scg_drop_rate,
+        }
+        for name, p in rates.items():
+            rates[name] = model_v2.counted(extra, p, users, model_v2.ATTEMPTS_PER_USER[name])
+        rrc_setup_sr, erab_setup_sr = rates["rrc_setup_sr"], rates["erab_setup_sr"]
+        erab_drop_rate, scg_drop_rate = rates["erab_drop_rate"], rates["scg_drop_rate"]
+        volte_cssr, volte_drop_rate = rates["volte_cssr"], rates["volte_drop_rate"]
+        ho_intra_sr, ho_inter_sr = rates["ho_intra_sr"], rates["ho_inter_sr"]
+        sgnb_addition_sr = rates["sgnb_addition_sr"]
+
     def apply(arr: np.ndarray) -> np.ndarray:
         result = arr.astype(float).copy()
         result[missing_mask] = np.nan
@@ -379,7 +424,10 @@ def generate_kpi_series(
         **{name: apply(values) for name, values in kpis.items()},
     }
 
-    return pd.DataFrame(data)
+    frame = pd.DataFrame(data)
+    if smooth_ho is not None:
+        frame.attrs["ho_smooth"] = smooth_ho
+    return frame
 
 
 def generate_ho_relations(
@@ -409,7 +457,12 @@ def generate_ho_relations(
     frames = []
     for j, name in enumerate(cell.neighbors):
         cls = handover_class(cell, by_name[name])
-        healthy_sr = df[f"ho_{cls}_sr"].to_numpy() + hooks.get(f"ho_{cls}_failure", 0.0)
+        # In `v2` the column is a counted rate; relations draw from the probability behind it.
+        observed = (
+            getattr(df.attrs["ho_smooth"], cls) if hooks.get("model") == "v2"
+            else df[f"ho_{cls}_sr"].to_numpy()
+        )
+        healthy_sr = observed + hooks.get(f"ho_{cls}_failure", 0.0)
         sr = healthy_sr - pair_failure.get(name, 0.0)
         sr = np.clip(np.where(present & ~glitched, sr, 1.0), 0.0, 1.0)
         # One stream per pair, so a failure on one pair leaves the other pairs' draws alone.

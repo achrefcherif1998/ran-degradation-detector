@@ -10,3 +10,6 @@ __pycache__/
 # Local Claude Code session transcripts
 /11f8bf51-d93e-4ce3-8575-ea5820b76d72.jsonl
 /11f8bf51-d93e-4ce3-8575-ea5820b76d72/
+
+# Milestone 7 staging area
+results/

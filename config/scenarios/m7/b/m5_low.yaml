@@ -1,0 +1,65 @@
+# Milestone 7 arm B: config/scenarios/m5_low.yaml with model v2, wider ranges (docs/M7_PROTOCOL.md).
+# Low fault density: one event of each fault type and no benign events (docs/M5_PROTOCOL.md).
+# Parameter ranges are those of m4_mixed.
+dataset:
+  id: m5_low
+  model: v2
+  seed: 1
+  start: 2024-06-03 # a Monday, in duct season
+  days: 42
+  warmup_days: 21
+
+randomize:
+  start_days: [24, 36]
+  events:
+    - type: interference_drift
+      allow_fewer: true
+      count: 1
+      select: {tech: lte, duplex: TDD, area_type: coastal}
+      start_hours: [8, 9, 10, 11, 13, 14, 15]
+      params:
+        duration_days: {range: [7, 14]}
+        ramp_days: {range: [2, 10]}
+        peak_db: {range: [8.0, 16.0]}
+        spill: 0.0
+
+    - type: handover_cluster
+      allow_fewer: true
+      count: 1
+      select: {tech: lte}
+      max_cells: 8
+      start_hours: [1, 2, 3, 4, 5, 7, 8, 9, 10, 11]
+      params:
+        duration_days: {range: [3, 8]}
+        failure_rate: {range: [0.15, 0.40]}
+
+    - type: coverage_hole
+      allow_fewer: true
+      count: 1
+      select: {tech: lte}
+      start_hours: [1, 2, 3, 4, 5, 7, 8, 9, 10, 11]
+      params:
+        duration_days: {range: [3, 8]}
+        extra_downtilt_deg: {range: [3.0, 7.0]}
+        rsrp_loss_db: {range: [5.0, 12.0]}
+        absorbing_neighbors: 2
+
+    - type: congestion
+      allow_fewer: true
+      count: 1
+      select: {tech: lte}
+      start_hours: [19, 20, 21]
+      params:
+        duration_days: {range: [7, 14]}
+        ramp_days: {range: [2, 10]}
+        peak_multiplier: {range: [1.4, 2.2]}
+        hours: [17, 23]
+
+    - type: step_change
+      allow_fewer: true
+      count: 1
+      select: {tech: lte}
+      start_hours: [1, 2, 3, 4, 5, 7, 8, 9, 10, 11]
+      params:
+        duration_days: {range: [3, 8]}
+        tx_power_offset_db: {range: [-10.0, -3.0]}

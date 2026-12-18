@@ -23,6 +23,8 @@ class DatasetSpec(_Strict):
         return seed
 
     start: date
+    # Traffic and noise model (docs/M7_PROTOCOL.md). Left out of dumps when it is the first one.
+    model: Literal["v1", "v2"] = Field(default="v1", exclude_if=lambda m: m == "v1")
     days: Literal[42] = 42
     warmup_days: int = Field(default=21, ge=21, lt=42)
 

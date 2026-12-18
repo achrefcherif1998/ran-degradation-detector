@@ -1,0 +1,11 @@
+# Milestone 7 arm A: config/scenarios/m5_healthy.yaml with allow_fewer on every event (docs/M7_PROTOCOL.md).
+# No scenarios at all, for false alarms on a healthy network (docs/M5_PROTOCOL.md).
+# Same start date as m4_mixed; the seed is overridden per dataset.
+dataset:
+  id: m5_healthy
+  seed: 1
+  start: 2024-06-03 # a Monday
+  days: 42
+  warmup_days: 21
+
+scenarios: []
