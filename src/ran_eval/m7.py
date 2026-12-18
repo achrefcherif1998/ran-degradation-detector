@@ -66,7 +66,7 @@ class StagingError(RuntimeError):
     pass
 
 
-class IncompleteRun(RuntimeError):
+class IncompleteRunError(RuntimeError):
     pass
 
 
@@ -174,10 +174,10 @@ def _stage_all(
     with ProcessPoolExecutor(workers) as pool:
         futures = {pool.submit(stage_dataset, staging, *job, ids, builder): job for job in jobs}
         for done, future in enumerate(as_completed(futures), 1):
-            error = future.exception()
-            if isinstance(error, StagingError):
-                raise error
-            note(futures[future], done, error)
+            failure = future.exception()
+            if isinstance(failure, StagingError):
+                raise failure
+            note(futures[future], done, failure)
     return failed
 
 
@@ -407,7 +407,7 @@ def run_heldout(
     failed = _stage_all(staging, seeds, ids, workers, builder)
     if any(failed.values()) and not accept_incomplete:
         lines = [f"arm {a} {family}:\n{text}" for a, families in failed.items() for family, text in families.items()]
-        raise IncompleteRun("datasets failed to build; nothing was computed or written\n" + "\n".join(lines))
+        raise IncompleteRunError("datasets failed to build; nothing was computed or written\n" + "\n".join(lines))
     arms = {}
     for arm in ARMS:
         families = [f for f in FAMILIES if f not in failed[arm]]
@@ -479,7 +479,7 @@ def rehearse_a(out: Path, staging: Path, seeds: Sequence[int], workers: int) -> 
     ids = identity()
     failed = _stage_all(staging, seeds, ids, workers, None, arms=("a",))
     if failed["a"]:
-        raise IncompleteRun("\n".join(failed["a"].values()))
+        raise IncompleteRunError("\n".join(failed["a"].values()))
     result = evaluate(staging, "a", list(FAMILIES), seeds)
     committed = json.loads(Path("docs/m5b/tune.json").read_text(encoding="utf-8"))
     differing = [

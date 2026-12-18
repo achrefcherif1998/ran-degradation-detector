@@ -4,6 +4,7 @@ Simulator checks only, on seeds 1-3. Nothing here computes a feature or runs a d
 """
 import zlib
 from datetime import date
+from typing import Any, Dict
 
 import numpy as np
 import pandas as pd
@@ -157,7 +158,7 @@ def test_relations_draw_from_the_smooth_probability() -> None:
     by_name = {c.name: c for c in cells}
     cell = next(c for c in cells if c.name.startswith("4G_") and c.neighbors)
     df = generate_kpi_series(cell, seed=9, day_seed=1, model="v2")
-    rel = generate_ho_relations(cell, by_name, df, 9, hooks={"model": "v2"})
+    rel = generate_ho_relations(cell, by_name, df, 9, hooks={"model": "v2"})  # type: ignore[dict-item]
     real = rel[rel["attempts"] != GLITCH_SENTINEL]
     assert (real["successes"] <= real["attempts"]).all() and (real["successes"] >= 0).all()
     assert 0.975 < real["successes"].sum() / real["attempts"].sum() < 0.995
@@ -223,7 +224,9 @@ def test_injected_v2_values_are_possible() -> None:
         ]
         scenarios = [{"id": f"e{i}", "type": kind, "target": {"cells": [name]}, "start_day": 25,
                       "params": params} for i, (kind, name, params) in enumerate(events)]
-        hooks = {m: build_injections(spec(seed, m, scenarios), cells).hooks for m in ("v1", "v2")}
+        hooks: Dict[str, Dict[str, Any]] = {
+            m: dict(build_injections(spec(seed, m, scenarios), cells).hooks) for m in ("v1", "v2")
+        }
         for name in hooks["v1"]:
             cell = next(c for c in cells if c.name == name)
             check_values(*[generate_kpi_series(cell, seed=cell_seed(seed, name), day_seed=seed,

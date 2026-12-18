@@ -6,6 +6,7 @@ made-up datasets.
 import json
 import re
 from pathlib import Path
+from typing import Any, Dict
 
 import numpy as np
 import pandas as pd
@@ -20,7 +21,7 @@ ORIGINAL = {f: Path(f"config/scenarios/{f}.yaml") for f in FAMILIES}
 IDS = {"src/ran_detect": "a" * 40}
 
 
-def load(path: Path) -> dict:
+def load(path: Path) -> Dict[str, Any]:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
@@ -39,7 +40,7 @@ def test_arm_a_differs_only_by_allow_fewer(family: str) -> None:
 # (family, type) -> parameter -> arm B range, from the table in section 4 of the protocol.
 DRIFT = {"duration_days": [7, 14], "ramp_days": [2, 10], "peak_db": [8.0, 16.0]}
 HOLE = {"duration_days": [3, 8], "extra_downtilt_deg": [3.0, 7.0], "rsrp_loss_db": [5.0, 12.0]}
-RANGES_B = {
+RANGES_B: Dict[str, Dict[str, Any]] = {
     "interference_drift": DRIFT,
     "handover_cluster": {"duration_days": [3, 8], "failure_rate": [0.15, 0.40]},
     "coverage_hole": HOLE,
@@ -199,7 +200,7 @@ def test_a_crash_writes_no_output_and_computes_no_metric(tmp_path: Path) -> None
         evaluated.append(args)
         return {}
 
-    with pytest.raises(m7.IncompleteRun, match="m5_healthy"):
+    with pytest.raises(m7.IncompleteRunError, match="m5_healthy"):
         m7.run_heldout(tmp_path / "heldout.json", tmp_path / "staging", seeds=[1, 2], ids=IDS,
                        workers=1, builder=failing_on_healthy_seed_2, evaluate=evaluate)
     assert not (tmp_path / "heldout.json").exists() and evaluated == []
