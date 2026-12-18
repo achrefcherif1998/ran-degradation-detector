@@ -220,11 +220,13 @@ def _inject_interference_drift(
     if p.start_hour:
         profile = profile * inside
 
-    offsets = {
-        c.name: p.peak_db * c.facing_sea * math.exp(-c.distance_to_coast_km / p.inland_decay_km)
-        * profile
-        for c in targets
-    }
+    def offset(c: CellConfig) -> np.ndarray:
+        if p.exposure is not None:
+            return p.peak_db * p.exposure * profile
+        # Multiplied in this order: regrouping changes the last bit of the output.
+        return p.peak_db * c.facing_sea * math.exp(-c.distance_to_coast_km / p.inland_decay_km) * profile
+
+    offsets = {c.name: offset(c) for c in targets}
 
     # Spill: the other TDD cells of the same technology at each target's nearest neighbour sites.
     by_name = {c.name: c for c in cells}
@@ -468,8 +470,9 @@ def build_injections(spec: ScenarioFile, cells: Sequence[CellConfig]) -> Injecti
             _inject_step_change(inj, spec.dataset, scenario, cells)
         else:
             _inject_congestion(inj, spec.dataset, scenario, cells)
-    if spec.dataset.model != "v1":
-        # The generator takes the model with the other per-cell arguments.
+    # The generator takes the model and the switches with the other per-cell arguments.
+    switches = spec.dataset.model_dump(include={"model", "ingredients", "noise_scale", "missing_rate"})
+    if switches:
         for cell in cells:
-            inj.hooks.setdefault(cell.name, {})["model"] = spec.dataset.model  # type: ignore[assignment]
+            inj.hooks.setdefault(cell.name, {}).update(switches)
     return inj

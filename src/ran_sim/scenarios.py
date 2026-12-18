@@ -25,6 +25,12 @@ class DatasetSpec(_Strict):
     start: date
     # Traffic and noise model (docs/M7_PROTOCOL.md). Left out of dumps when it is the first one.
     model: Literal["v1", "v2"] = Field(default="v1", exclude_if=lambda m: m == "v1")
+    # Exploratory switches (docs/M7_EXPLORATORY.md), left out of dumps at their defaults.
+    ingredients: Tuple[Literal["load_shape", "t_noise", "ar1", "day_factor", "counted"], ...] = Field(
+        default=(), exclude_if=lambda x: not x
+    )
+    noise_scale: float = Field(default=1.0, gt=0, exclude_if=lambda x: x == 1.0)
+    missing_rate: Optional[float] = Field(default=None, ge=0, lt=1, exclude_if=lambda x: x is None)
     days: Literal[42] = 42
     warmup_days: int = Field(default=21, ge=21, lt=42)
 
@@ -68,6 +74,8 @@ class DriftParams(_OnsetParams):
     spill: float = Field(default=0.3, ge=0, lt=1)
     spill_neighbor_sites: int = Field(default=3, ge=0)
     mitigation_day: Optional[int] = None
+    # Overrides facing_sea x decay with distance, for a duct where there is no sea.
+    exposure: Optional[float] = Field(default=None, ge=0, le=1, exclude_if=lambda x: x is None)
     mitigation_residual: float = Field(default=0.3, ge=0, lt=1)
     # Scenarios with the same key draw the same daily heat and timing (co-sited ducts).
     weather: Optional[str] = Field(default=None, exclude_if=lambda key: key is None)

@@ -6,11 +6,13 @@ including which samples are missing or glitched, is untouched.
 """
 import zlib
 from dataclasses import dataclass
-from typing import Tuple
+from typing import FrozenSet, Sequence, Tuple
 
 import numpy as np
 from scipy.signal import lfilter
 
+# What `v2` changes. Each can be switched on alone on top of `v1` (exploratory studies only).
+INGREDIENTS = ("load_shape", "t_noise", "ar1", "day_factor", "counted")
 T_DOF = 4
 AR_PHI = 0.6
 DAY_SIGMA = 0.06
@@ -68,6 +70,11 @@ def daily_shape(v1_shape: np.ndarray, day_seed: int, cell_name: str, hours: int)
     return np.concatenate([weekend if d % 7 >= 5 else weekday for d in range(days)])[:hours]
 
 
+def switched_on(model: str, ingredients: Sequence[str] = ()) -> FrozenSet[str]:
+    """`v2` is all the ingredients together."""
+    return frozenset(INGREDIENTS if model == "v2" else ingredients)
+
+
 def t_noise(rng: np.random.Generator, size: int) -> np.ndarray:
     """Student-t noise scaled to unit variance."""
     return rng.standard_t(T_DOF, size) / np.sqrt(T_DOF / (T_DOF - 2))
@@ -75,7 +82,15 @@ def t_noise(rng: np.random.Generator, size: int) -> np.ndarray:
 
 def ar1_t(rng: np.random.Generator, size: int) -> np.ndarray:
     """Stationary AR(1) series with t innovations and unit variance."""
-    innovations = t_noise(rng, size)
+    return _ar1(t_noise(rng, size))
+
+
+def ar1_gaussian(rng: np.random.Generator, size: int) -> np.ndarray:
+    """The same with Gaussian innovations, for `ar1` switched on without `t_noise`."""
+    return _ar1(rng.standard_normal(size))
+
+
+def _ar1(innovations: np.ndarray) -> np.ndarray:
     innovations[1:] *= np.sqrt(1 - AR_PHI**2)
     return np.asarray(lfilter([1.0], [1.0, -AR_PHI], innovations))
 

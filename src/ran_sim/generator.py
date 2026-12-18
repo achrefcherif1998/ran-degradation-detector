@@ -1,6 +1,6 @@
 import zlib
 from datetime import date, datetime, timezone
-from typing import Any, Dict, List, Mapping, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -106,6 +106,9 @@ def generate_kpi_series(
     ho_intra_failure: float | np.ndarray = 0.0,
     ho_inter_failure: float | np.ndarray = 0.0,
     model: str = "v1",
+    ingredients: Sequence[str] = (),
+    noise_scale: float = 1.0,
+    missing_rate: float = MISSING_SAMPLE_RATE,
 ) -> pd.DataFrame:
     """Generate hourly KPIs from latent variables for one cell.
 
@@ -140,25 +143,36 @@ def generate_kpi_series(
 
     timestamps = pd.date_range(start=start, periods=hours, freq="h")
     # `v2` draws from its own generator: the `v1` stream below is consumed either way.
-    v2 = model == "v2"
+    on = model_v2.switched_on(model, ingredients)
     extra = np.random.default_rng([seed, zlib.crc32(cell.name.encode()), 22])
 
     # --- Latent variables ---
     # Base diurnal: night low (~0.6), busy hour high (~1.4)
     base_diurnal = params["diurnal_mult"]
     # Per-hour noise: small so diurnal shape stays realistic
-    load_noise = rng.normal(1, 0.03, hours)
-    if v2:
+    load_sigma = 0.03 * noise_scale
+    load_noise = rng.normal(1, load_sigma, hours)
+    if "load_shape" in on:
         base_diurnal = model_v2.daily_shape(
             base_diurnal[:24], seed if day_seed is None else day_seed, cell.name, hours
         )
-        load_noise = 1 + 0.03 * model_v2.ar1_t(extra, hours)
+
+    def correlated() -> Optional[np.ndarray]:
+        """Unit noise for load and the UL noise floor, where an ingredient changes it."""
+        if "ar1" in on:
+            return (model_v2.ar1_t if "t_noise" in on else model_v2.ar1_gaussian)(extra, hours)
+        return model_v2.t_noise(extra, hours) if "t_noise" in on else None
+
+    changed = correlated()
+    if changed is not None:
+        load_noise = 1 + load_sigma * changed
     diurnal_profile = base_diurnal[:hours] * load_noise
     diurnal_profile = np.clip(diurnal_profile, 0.2, 2.5)
     if day_seed is not None:
         check_dataset_seed(day_seed)
     calendar = calendar_factors(
-        cell.area_type, seed if day_seed is None else day_seed, hours, model=model
+        cell.area_type, seed if day_seed is None else day_seed, hours,
+        model="v2" if "day_factor" in on else "v1",
     )
 
     # TDD capacity layer carries more traffic than FDD
@@ -187,9 +201,10 @@ def generate_kpi_series(
     path_loss_drift = drift_std * lfilter([1.0], [1.0, -phi], innovations)
     path_loss = path_loss_drift + rsrp_offset_db
     # The uplink sees path loss only; the reported (DL) RSRP also sees transmit power.
-    rsrp_noise = rng.normal(0, params["rsrp_sigma"], hours)
-    if v2:
-        rsrp_noise = params["rsrp_sigma"] * model_v2.t_noise(extra, hours)
+    rsrp_sigma = params["rsrp_sigma"] * noise_scale
+    rsrp_noise = rng.normal(0, rsrp_sigma, hours)
+    if "t_noise" in on:
+        rsrp_noise = rsrp_sigma * model_v2.t_noise(extra, hours)
     rsrp_path = params["rsrp_mu"] + rsrp_noise + path_loss
     rsrp = np.clip(rsrp_path + tx_power_offset_db, -120, -50)
 
@@ -201,9 +216,11 @@ def generate_kpi_series(
         -70,
     )
 
-    floor_noise = rng.normal(0, params["noise_floor_sigma"], hours)
-    if v2:
-        floor_noise = params["noise_floor_sigma"] * model_v2.ar1_t(extra, hours)
+    floor_sigma = params["noise_floor_sigma"] * noise_scale
+    floor_noise = rng.normal(0, floor_sigma, hours)
+    changed = correlated()
+    if changed is not None:
+        floor_noise = floor_sigma * changed
     noise_floor = np.clip(
         params["noise_floor_mu"]
         + floor_noise
@@ -227,9 +244,10 @@ def generate_kpi_series(
     db_per_prb = -r / np.sqrt(1 - r**2) * other_sinr_std / max(float(healthy_prb.std()), 1.0)
 
     sinr_ul = np.clip(np.clip(rsrp_path, -120, -50) - noise_floor, -20, 30)
-    dl_noise = rng.normal(0, sinr_noise_std, hours)
-    if v2:
-        dl_noise = sinr_noise_std * model_v2.t_noise(extra, hours)
+    dl_sigma = sinr_noise_std * noise_scale
+    dl_noise = rng.normal(0, dl_sigma, hours)
+    if "t_noise" in on:
+        dl_noise = dl_sigma * model_v2.t_noise(extra, hours)
     sinr_dl = np.clip(
         params["sinr_mu"]
         + dl_noise
@@ -347,11 +365,11 @@ def generate_kpi_series(
 
     # --- Missing samples (~0.5%) and counter glitches (~0.2%) ---
     # Use the same RNG so missing/glitch are reproducible per seed
-    missing_mask = rng.random(hours) < MISSING_SAMPLE_RATE
+    missing_mask = rng.random(hours) < missing_rate
     glitch_mask = rng.random(hours) < GLITCH_RATE
 
     smooth_ho = None
-    if v2:
+    if "counted" in on:
         users = rrc_users_avg.astype(float)
         ho_attempts = extra.poisson(users)
         smooth_ho = model_v2.SmoothRates(intra=ho_intra_sr.copy(), inter=ho_inter_sr.copy())
@@ -459,7 +477,8 @@ def generate_ho_relations(
         cls = handover_class(cell, by_name[name])
         # In `v2` the column is a counted rate; relations draw from the probability behind it.
         observed = (
-            getattr(df.attrs["ho_smooth"], cls) if hooks.get("model") == "v2"
+            getattr(df.attrs["ho_smooth"], cls)
+            if "counted" in model_v2.switched_on(str(hooks.get("model", "v1")), tuple(hooks.get("ingredients", ())))
             else df[f"ho_{cls}_sr"].to_numpy()
         )
         healthy_sr = observed + hooks.get(f"ho_{cls}_failure", 0.0)
