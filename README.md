@@ -1,5 +1,7 @@
 # RAN Degradation Detector
 
+[![CI](https://github.com/achrefcherif1998/ran-degradation-detector/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/achrefcherif1998/ran-degradation-detector/actions/workflows/ci.yml)
+
 Synthetic 4G/5G cell KPI generator with rules-based degradation detection, an API and a dashboard. **All data is synthetic**: nothing here has been run on a real network.
 
 ## Headline results
