@@ -18,10 +18,12 @@ def limitation_box() -> None:
     if info is None:
         st.caption("No evaluation is published in this database, so the drift limitation cannot be shown.")
         return
-    st.warning(
-        f"**Known limitation.** {info['text']} Measured on seeds {info['range']} ({info['status']}).",
-        icon="⚠️",
-    )
+    body = f"**Known limitation.** {info['text']} Measured on seeds {info['range']} ({info['status']})."
+    held = info.get("held_out")
+    if held:
+        body += (f"\n\n**Held-out arm {held['arm']}, seeds {held['range']} ({held['status']}).** "
+                 f"{held['text']}")
+    st.warning(body, icon="⚠️")
 
 
 def ranges_caption() -> None:

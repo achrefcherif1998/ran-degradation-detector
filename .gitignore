@@ -13,3 +13,17 @@ __pycache__/
 
 # Milestone 7 staging area
 results/
+
+# Secrets and local settings
+.env
+.env.*
+*.pem
+*.key
+.streamlit/secrets.toml
+.claude/settings.local.json
+
+# Coverage and build output
+.coverage
+htmlcov/
+build/
+dist/

@@ -404,6 +404,26 @@ class TestEval:
     def test_events_need_a_run(self, api):
         assert api.get("/eval/events", params={"run_id": "nope"}).status_code == 404
 
+    def test_limitations_add_held_out_arm_a_next_to_validation(self, api, db, request):
+        request.addfinalizer(lambda: db.eval_runs.delete_many({"run_id": {"$in": ["m7-a", "m7-b"]}}))
+        base = db.eval_runs.find_one({"run_id": "m5b-validate"}, {"_id": 0})
+        for arm, typed in (("B", 0.2458), ("A", 0.5542)):
+            db.eval_runs.insert_one({
+                **base, "run_id": f"m7-{arm.lower()}", "arm": arm, "range": "1001-1030", "status": "held-out (spent)",
+                "drift_all": {"events": 240, "detected": 0.7625, "typed": typed},
+                "values": {"mixed/detected__drift_2db": 0.961, "mixed/typed__drift_4db": 0.876},
+            })
+        body = api.get("/eval/limitations").json()
+        assert body["range"] == "101-110"  # the validation figures stay
+        held = body["held_out"]
+        assert held["range"] == "1001-1030" and held["status"] == "held-out (spent)" and held["arm"] == "A"
+        assert held["drift_all"] == {"events": 240, "detected": 0.7625, "typed": 0.5542}
+        assert "0.76 are detected and 0.55 typed" in held["text"]
+        assert "0.961" in held["text"] and "0.876" in held["text"]
+
+    def test_limitations_without_a_held_out_run(self, api):
+        assert api.get("/eval/limitations").json()["held_out"] is None
+
     def test_limitations_come_from_the_spent_validation_run(self, api):
         body = api.get("/eval/limitations").json()
         assert body["drift_all"] == {"events": 80, "detected": 0.6375, "typed": 0.475}

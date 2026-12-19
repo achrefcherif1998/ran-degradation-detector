@@ -84,7 +84,9 @@ def stub(path: str, **params: Any) -> Any:
              "start": "2024-07-10T00:00:00", "end": "2024-07-14T00:00:00", "severity": 0.35, "effective_db": 7.0}]}
     if path == "/eval/limitations":
         return {"range": "101-110", "status": "validation (spent)", "drift_all": RUN["drift_all"],
-                "text": "LIMITATION-TEXT-FROM-API over all drift events 0.64 detected and 0.48 typed."}
+                "text": "LIMITATION-TEXT-FROM-API over all drift events 0.64 detected and 0.48 typed.",
+                "held_out": {"range": "1001-1030", "status": "held-out (spent)", "arm": "A",
+                             "text": "HELD-OUT-TEXT-FROM-API"}}
     if path == "/eval/ranges":
         return [{"range": "1-10", "status": "tuning (in-sample)"}, {"range": "101-110", "status": "validation (spent)"},
                 {"range": "1001-1030", "status": "locked until Milestone 7"}]
@@ -132,7 +134,8 @@ def test_worklist_banner_states_held_back_counts_and_the_limitation_comes_from_t
     at = run_page("worklist")
     body = text(at)
     assert "2 alert(s) younger than about 24 h" in body and "3 weak alert(s) on watch" in body and "1 hidden" in body
-    assert "LIMITATION-TEXT-FROM-API" in body and "validation (spent)" in body
+    assert "LIMITATION-TEXT-FROM-API" in body and "101-110 (validation (spent))" in body
+    assert "HELD-OUT-TEXT-FROM-API" in body and "Held-out arm A, seeds 1001-1030 (held-out (spent))" in body
     assert "tuning (in-sample)" in body and "locked until Milestone 7" in body  # range labels from /eval/ranges
     assert "2 cells on the worklist" in body
 

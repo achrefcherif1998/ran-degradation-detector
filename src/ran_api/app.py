@@ -31,6 +31,10 @@ LIMITATION = (
     "drift events {detected:.2f} are detected and {typed:.2f} typed; from 2 dB effective "
     "{d2:.3f} are detected, and from 4 dB effective {t4:.3f} are typed."
 )
+HELD_OUT_LIMITATION = (
+    "Over all drift events {detected:.2f} are detected and {typed:.2f} typed; from 2 dB effective "
+    "{d2:.3f} are detected, and from 4 dB effective {t4:.3f} are typed."
+)
 
 
 def default_db() -> Any:
@@ -384,20 +388,22 @@ def create_app(get_db: Callable[[], Any] = default_db) -> FastAPI:
 
     @app.get("/eval/limitations")
     def eval_limitations() -> Dict[str, Any]:
-        run = get_db().eval_runs.find_one(
-            {"rules": DEFAULT_SCORER, "status": "validation (spent)"}, {"_id": 0}
-        )
-        if run is None:
+        def measured(sentence: str, **query: str) -> Optional[Dict[str, Any]]:
+            run = get_db().eval_runs.find_one({"rules": DEFAULT_SCORER, **query}, {"_id": 0})
+            if run is None:
+                return None
+            v, d = run["values"], run["drift_all"]
+            d2, t4 = v["mixed/detected__drift_2db"], v["mixed/typed__drift_4db"]
+            return {
+                "range": run["range"], "status": run["status"], "arm": run.get("arm"), "drift_all": d,
+                "drift_2db_detected": d2, "drift_4db_typed": t4,
+                "text": sentence.format(detected=d["detected"] + 1e-9, typed=d["typed"] + 1e-9, d2=d2, t4=t4),
+            }
+
+        out = measured(LIMITATION, status="validation (spent)")
+        if out is None:
             raise HTTPException(404, "no spent validation run is published; run ran_eval.publish")
-        v, d = run["values"], run["drift_all"]
-        text = LIMITATION.format(
-            detected=d["detected"] + 1e-9, typed=d["typed"] + 1e-9, d2=v["mixed/detected__drift_2db"], t4=v["mixed/typed__drift_4db"]
-        )
-        return {
-            "range": run["range"], "status": run["status"], "drift_all": d,
-            "drift_2db_detected": v["mixed/detected__drift_2db"], "drift_4db_typed": v["mixed/typed__drift_4db"],
-            "text": text,
-        }
+        return {**out, "held_out": measured(HELD_OUT_LIMITATION, status="held-out (spent)", arm="A")}
 
     return app
 

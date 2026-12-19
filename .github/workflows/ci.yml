@@ -34,6 +34,8 @@ jobs:
           - 27017:27017
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the generator regression test reads the m5-validated tag
       - name: Set up Python
         uses: actions/setup-python@v4
         with:

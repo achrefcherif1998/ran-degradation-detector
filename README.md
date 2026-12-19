@@ -1,16 +1,63 @@
 # RAN Degradation Detector
 
-Synthetic 4G/5G cell KPI generator with rules-based degradation detection.
+Synthetic 4G/5G cell KPI generator with rules-based degradation detection, an API and a dashboard. **All data is synthetic**: nothing here has been run on a real network.
 
-**Held-out result** (seeds 1001-1030, frozen rules, one run; [full results](docs/M7_RESULTS.md)):
+## Headline results
 
-- **Arm A, the first simulator: 39 of 41 pre-registered marks.** About **1.4 false episodes per 100 cells per week** on healthy datasets (1.43, 95% interval 1.22-1.68), which misses the mark of 1.30.
-- **Arm B, a second traffic and noise model: 13 of 41.** 38 false episodes per 100 cells per week (37.8, 36.8-38.6). The cause is not identified, and `rules_v2` has to be treated as specific to the first simulator.
-- Arm B tests traffic and noise shape, not different physics: both models share the KPI relationships and the same author.
+Held-out evaluation: seeds 1001-1030, frozen rules (`rules_v2`), marks committed before the run, one run. The two arms are never pooled.
 
-All data is synthetic. The arms are never pooled.
+| | Arm A: the first simulator | Arm B: a second traffic and noise model |
+|---|---|---|
+| Pre-registered marks passed | **39 of 41** | **13 of 41** |
+| False episodes /100 cells/week, healthy (mark <= 1.30) | 1.43 (95% interval 1.22-1.68), a miss | 37.8 (36.8-38.6) |
+| Low-density precision (mark >= 0.45) | 0.47 | 0.037 |
+
+## Limitations
+
+- **Arm B fails, and the cause is not identified.** `rules_v2` has to be treated as specific to the first simulator.
+- **Inland ducts are read as interference drift.** A duct-shaped UL interference rise on inland cells was detected 80 of 80 times and typed as drift 78 times: the rules cannot tell an inland cell from a coastal one.
+- **Overlapping faults are mistyped.** With events moved onto cells that already have one, the share typed correctly falls to 0.18 for handover clusters, 0.30 for interference drift and 0.61 for congestion, although nearly all are still detected.
+- **Weak interference drift is missed.** On arm A, 0.76 of all drift events are detected and 0.55 typed.
+
+The inland duct and overlap figures are exploratory and in-sample (seeds 1-10, [study](docs/M7_EXPLORATORY.md)); the others are held-out.
+
+## Screenshots
+
+All from the Docker Compose stack, on synthetic data.
+
+![Worklist: ranked cells with a banner counting held-back alerts](docs/dashboard/1_worklist.png)
+
+| Held-out arm A | Held-out arm B |
+|---|---|
+| ![Evaluation page, held-out arm A](docs/dashboard/6_evaluation.png) | ![Evaluation page, held-out arm B](docs/dashboard/8_evaluation_arm_b.png) |
+
+More under [API and dashboard](#api-and-dashboard).
+
+## What this does not show
+
+- **Performance on a real network.** The data, the faults and the ground truth all come from this repository's simulator.
+- **Robustness to different physics.** Arm B changes traffic and noise shape only; both models share the KPI relationships and the same author.
+- **That the rules would transfer after retuning.** No `rules_v3` exists, and nothing has been tuned against arm B.
+- **A comparison with machine learning.** No ML baseline has been built.
+- **Probabilities.** The match score of a fault type is not one, and calibration is reported descriptively only.
+- **Independent review.** The protocols were committed before their runs, by the same author who wrote the simulator and the rules.
+- **Fresh data for further work.** Seeds 101-110 and 1001-1030 are spent; a changed rule set needs a new reserved range.
+
+## Protocols and results
+
+| Stage | Committed before the run | Results |
+|---|---|---|
+| Features | [M4](docs/M4_PROTOCOL.md), [M4 confirmation](docs/M4_CONFIRMATION_PROTOCOL.md) | [Features](#features) |
+| `rules_v1` | [M5](docs/M5_PROTOCOL.md) | [`validate.json`](docs/m5/validate.json), [diagnosis](docs/M5_DIAGNOSIS.md) |
+| `rules_v2` | [M5b](docs/M5B_PROTOCOL.md) | [M5b results](docs/M5B_RESULTS.md) |
+| Held-out | [M7](docs/M7_PROTOCOL.md) | [M7 results](docs/M7_RESULTS.md) |
+| After the run (in-sample) | none | [M7 exploratory study](docs/M7_EXPLORATORY.md) |
+
+Design decisions are in [`docs/DECISIONS.md`](docs/DECISIONS.md), the specification in [`docs/SPEC.md`](docs/SPEC.md).
 
 ## Quick Start
+
+With Docker and Docker Compose:
 
 ```bash
 # Start MongoDB, generate two 42-day datasets (m4_mixed and m5b_nr, seed 1), score them, load the
@@ -18,7 +65,7 @@ All data is synthetic. The arms are never pooled.
 docker compose up --build
 ```
 
-Open the dashboard at <http://localhost:8501>. See [API and dashboard](#api-and-dashboard).
+Open the dashboard at <http://localhost:8501>. The Compose file is for local use: it publishes MongoDB on port 27017 with the example password `example`.
 
 To run the generator outside Docker (MongoDB from Compose on localhost:27017):
 
@@ -252,10 +299,10 @@ Things to know when reading the dashboard:
 - **The demo datasets are deliberately fault-dense.** `m4_mixed` and `m5b_nr` inject many faults and benign events into six weeks so that every page has something to show. The share of cells on the worklist (68 of 280 at the window in the screenshot) is not what to expect from a real network; false-alarm rates are measured separately, on healthy and low-density datasets (see Milestone 5b).
 - **Unexplained alerts.** An alert that no fault type matches is labelled `unexplained` and says why it is listed: how many consecutive windows it has lasted, or that several KPIs shifted far together. They are common: 706 of the 2,770 listed cell-windows in `m5b_nr`. The stored detection does not name the KPIs involved.
 - **Seed ranges.** Every evaluation view states its range and status, from `/eval/ranges`: 1-10 tuning (in-sample), 101-110 validation (spent), 1001-1030 held-out (spent). The dashboard datasets are seed 1, so they are in-sample too.
-- **The drift limitation** (0.64 detected and 0.48 typed over all drift events; 0.868 from 2 dB and 0.875 typed from 4 dB) is shown on the Worklist, Evaluation and Drift pages. The text comes from `/eval/limitations`.
+- **The drift limitation** (0.64 detected and 0.48 typed over all drift events; 0.868 from 2 dB and 0.875 typed from 4 dB) is shown on the Worklist, Evaluation and Drift pages. The text comes from `/eval/limitations`, which gives the figures on seeds 101-110 and, when published, on held-out arm A (seeds 1001-1030).
 - **Ground truth** is off by default and appears only behind the sidebar overlay, labelled synthetic.
 - **Calibration** is descriptive. No pass mark refers to it, and the match score is not a probability.
-- The drift page offers the Milestone 5b and Milestone 7 runs. Milestone 5's seeds 11-20 are not in it. The drift limitation box still quotes seeds 101-110.
+- The drift page offers the Milestone 5b and Milestone 7 runs. Milestone 5's seeds 11-20 are not in it.
 
 Screenshots, from the Compose stack (`m5b_nr`, window end 2024-07-06; the evaluation pages use `m4_mixed`):
 
@@ -319,11 +366,8 @@ python -m ran_eval.m7_explore report
 
 ## Roadmap
 
-- Milestone 5b: NR faults and cross-technology checks
-- Milestone 6: API and dashboard
-- Milestone 7: Batch evaluation
-- Milestone 8: ML comparison and polish
+- Milestone 8: ML comparison and polish (not started)
 
 ## License
 
-MIT License
+[MIT](LICENSE)
