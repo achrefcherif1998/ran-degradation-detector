@@ -29,7 +29,14 @@ jobs:
     services:
       mongo:
         image: mongo:7.0
-        options: "--health-cmd \"mongosh --eval db.adminCommand('ping')\" --health-interval 5s --health-timeout 5s --health-retries 5"
+        # The health command runs through `sh -c`, so the script must stay quoted
+        # (docker-compose.yml uses the exec form, which needs no shell quoting).
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping: 1})'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+          --health-start-period 30s
         ports:
           - 27017:27017
     steps:
