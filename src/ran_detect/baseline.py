@@ -10,7 +10,11 @@ For every cell, KPI and hour the baseline is built from that cell's own past:
 - z = sign * (x - median) / (1.4826 * MAD), with sign chosen so that positive is worse.
 
 Only days strictly before the scored day are used.
+
+With `volume_guard` (rules_v3), a counted rate that comes with its attempts is scored on its failure
+count instead (guard.py). Median and MAD are computed as before.
 """
+import logging
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,6 +25,9 @@ import pandas as pd
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+from .guard import ATTEMPTS_SUFFIX, baseline_probability, binomial_deviate, is_counted_rate
+
+LOG = logging.getLogger(__name__)
 GLITCH_SENTINEL = -9999.0
 MAD_TO_SIGMA = 1.4826
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "baseline.yaml"
@@ -121,6 +128,28 @@ def _usable_from(flagged: Optional[pd.DataFrame], index: pd.MultiIndex) -> np.nd
     return out
 
 
+def _recent(usable_from: np.ndarray, day: int, history_days: int) -> np.ndarray:
+    """Which of the days before `day` are history: the most recent usable ones, per cell and hour."""
+    usable = usable_from[:, :day] <= day
+    rank = np.cumsum(usable[:, ::-1], axis=1)[:, ::-1]  # 1 = most recent usable day
+    return np.asarray(usable & (rank <= history_days))
+
+
+def _baseline_probability(
+    failures: np.ndarray, attempts: np.ndarray, usable_from: np.ndarray, weekend: np.ndarray,
+    config: BaselineConfig,
+) -> np.ndarray:
+    """Failure probability per (cell, day, hour), over the same history as the median."""
+    p0 = np.full_like(failures, np.nan)
+    for day in range(config.min_history_days, failures.shape[1]):
+        same = (weekend[:day] == weekend[day])[None, :, None]
+        history = _recent(usable_from, day, config.history_days) & same & np.isfinite(failures[:, :day])
+        total = np.where(history, failures[:, :day], 0.0).sum(axis=1)
+        tried = np.where(history, attempts[:, :day], 0.0).sum(axis=1)
+        p0[:, day] = np.where(history.sum(axis=1) > 1, baseline_probability(total, tried), np.nan)
+    return p0
+
+
 def _baseline(
     x: np.ndarray, usable_from: np.ndarray, weekend: np.ndarray, config: BaselineConfig
 ) -> Tuple[np.ndarray, np.ndarray]:
@@ -133,9 +162,7 @@ def _baseline(
     shifts = range(-config.pool_hours, config.pool_hours + 1)
 
     for day in range(config.min_history_days, x.shape[1]):
-        usable = usable_from[:, :day] <= day
-        rank = np.cumsum(usable[:, ::-1], axis=1)[:, ::-1]  # 1 = most recent usable day
-        history = np.where(usable & (rank <= config.history_days), x[:, :day], np.nan)
+        history = np.where(_recent(usable_from, day, config.history_days), x[:, :day], np.nan)
 
         residuals = []
         for is_weekend in (False, True):
@@ -163,6 +190,7 @@ def compute_deviations(
     config: Optional[BaselineConfig] = None,
     *,
     flagged: Optional[pd.DataFrame] = None,
+    volume_guard: bool = False,
 ) -> Deviations:
     """Baseline and signed robust z-score for every configured KPI present in `kpis`.
 
@@ -172,13 +200,22 @@ def compute_deviations(
         to be degraded. Flagged hours are kept out of every baseline but are still scored.
         An optional `until` column gives the date from which a flagged hour may be used again;
         without it the hour stays excluded.
+    volume_guard: score each counted rate that has a `<kpi>_att` column as a binomial deviate of
+        its failures; an hour without attempts is missing. A counted rate without the column is
+        scored as without the guard, with a warning.
     """
     config = config or load_config()
     present = [k for k in kpis.columns if k in config.kpis]
     if not present:
         raise ValueError("none of the columns is a KPI listed in the baseline config")
 
-    index, arrays = _to_grid(kpis, present)
+    counted: list[str] = []
+    if volume_guard:
+        rates = [k for k in present if is_counted_rate(k)]
+        counted = [k for k in rates if f"{k}{ATTEMPTS_SUFFIX}" in kpis.columns]
+        if missing := [f"{k}{ATTEMPTS_SUFFIX}" for k in rates if k not in counted]:
+            LOG.warning("volume guard: no %s; those rates are scored without the guard", ", ".join(missing))
+    index, arrays = _to_grid(kpis, present + [f"{k}{ATTEMPTS_SUFFIX}" for k in counted])
     days = len(index.levels[1]) // 24
     shape = next(iter(arrays.values())).shape
     usable_from = _usable_from(flagged, index).reshape(shape)
@@ -187,13 +224,23 @@ def compute_deviations(
     out: Dict[str, Dict[str, np.ndarray]] = {"median": {}, "mad": {}, "z": {}}
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", message="All-NaN slice", category=RuntimeWarning)
-        for kpi, x in arrays.items():
-            rule = config.kpis[kpi]
+        for kpi in present:
+            x, rule = arrays[kpi], config.kpis[kpi]
+            if kpi in counted:
+                attempts = arrays[f"{kpi}{ATTEMPTS_SUFFIX}"]
+                x = np.where((attempts > 0) & np.isfinite(x), x, np.nan)
             median, mad = _baseline(x, usable_from, weekend, config)
             mad = np.maximum(mad, rule.mad_floor)
             out["median"][kpi] = median.ravel()
             out["mad"][kpi] = mad.ravel()
-            out["z"][kpi] = (rule.sign * (x - median) / (MAD_TO_SIGMA * mad)).ravel()
+            if kpi in counted:
+                # For a rate where lower is worse, the failures are the attempts that did not succeed.
+                failures = np.rint((x if rule.sign > 0 else 1 - x) * attempts)
+                p0 = _baseline_probability(failures, attempts, usable_from, weekend, config)
+                z = binomial_deviate(failures, attempts, p0)
+            else:
+                z = rule.sign * (x - median) / (MAD_TO_SIGMA * mad)
+            out["z"][kpi] = z.ravel()
 
     return Deviations(**{name: pd.DataFrame(cols, index=index) for name, cols in out.items()})
 

@@ -7,7 +7,7 @@ scores are causal, and every other input is cut at T.
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Mapping, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -17,6 +17,7 @@ from scipy.stats import rankdata
 
 from .baseline import GLITCH_SENTINEL, BaselineConfig, Deviations, compute_deviations, load_config
 from .flags import CausalDeviations, FlagConfig, causal_deviations
+from .guard import ATTEMPTS_SUFFIX
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "features.yaml"
 
@@ -94,33 +95,55 @@ class _Scores:
 
 
 def _with_aggregates(
-    df: pd.DataFrame, config: FeatureConfig, baseline: BaselineConfig
+    df: pd.DataFrame, config: FeatureConfig, baseline: BaselineConfig, *, volume_guard: bool = False
 ) -> tuple[pd.DataFrame, BaselineConfig]:
-    """Add trailing means of the drop-rate KPIs as KPIs of their own."""
+    """Add trailing means of the drop-rate KPIs as KPIs of their own.
+
+    With the volume guard, a drop rate that has its attempts is aggregated as summed drops over
+    summed attempts instead, and the aggregate carries the attempts.
+    """
     present = [k for k in config.aggregated_kpis if k in df.columns]
     out = df.sort_values(["cell_name", "ts"]).reset_index(drop=True)
     clean = out[present].where(out[present] != GLITCH_SENTINEL)
     rules = {k: r.model_dump() for k, r in baseline.kpis.items()}
-    for hours in config.aggregate_hours:
-        means = (
-            clean.assign(cell_name=out["cell_name"], ts=out["ts"])
-            .set_index("ts").groupby("cell_name")[present]
-            .rolling(f"{hours}h", min_periods=max(2, hours // 2)).mean()
+    counted = [k for k in present if volume_guard and f"{k}{ATTEMPTS_SUFFIX}" in out.columns]
+    counts = {}
+    for k in counted:
+        attempts = out[f"{k}{ATTEMPTS_SUFFIX}"].where(lambda n: n > 0).where(clean[k].notna())
+        counts[f"drops_{k}"] = np.rint(clean[k] * attempts)
+        counts[f"tried_{k}"] = attempts.where(counts[f"drops_{k}"].notna())
+
+    def rolling(values: pd.DataFrame, hours: int) -> Any:
+        return (
+            values.assign(cell_name=out["cell_name"], ts=out["ts"])
+            .set_index("ts").groupby("cell_name")[list(values.columns)]
+            .rolling(f"{hours}h", min_periods=max(2, hours // 2))
         )
+
+    for hours in config.aggregate_hours:
+        means = rolling(clean, hours).mean()
+        sums = rolling(pd.DataFrame(counts), hours).sum() if counted else None
         for k in present:
             name = f"{k}_{hours}h"
-            out[name] = means[k].to_numpy()
+            if k in counted:
+                assert sums is not None
+                tried = sums[f"tried_{k}"].to_numpy()
+                out[name] = sums[f"drops_{k}"].to_numpy() / tried
+                out[f"{name}{ATTEMPTS_SUFFIX}"] = tried
+            else:
+                out[name] = means[k].to_numpy()
             rules[name] = {**rules[k], "mad_floor": rules[k]["mad_floor"] / np.sqrt(hours)}
     return out, baseline.with_kpis(rules)
 
 
 def _score(
     df: pd.DataFrame, cells: pd.DataFrame, start: pd.Timestamp, config: FeatureConfig,
-    *, keep_baseline: bool = False,
+    *, keep_baseline: bool = False, volume_guard: bool = False,
 ) -> _Scores:
-    frame, baseline = _with_aggregates(df, config, load_config())
+    frame, baseline = _with_aggregates(df, config, load_config(), volume_guard=volume_guard)
     result: CausalDeviations = causal_deviations(
-        frame, start, baseline, config.flags, cells=cells, warmup_days=config.warmup_days
+        frame, start, baseline, config.flags, cells=cells, warmup_days=config.warmup_days,
+        volume_guard=volume_guard,
     )
     index = result.rolling.z.index
     names = list(index.levels[0])
@@ -670,11 +693,13 @@ def build_feature_table(
     ends: Optional[Sequence[pd.Timestamp]] = None,
     config: Optional[FeatureConfig] = None,
     baseline_out: Optional[Dict[str, Deviations]] = None,
+    volume_guard: bool = False,
 ) -> pd.DataFrame:
     """Feature rows for every cell at every window end, sorted by window end and cell.
 
     baseline_out: if given, filled with the rolling baseline (median and MAD) each technology was
     scored against. Asking for it changes no feature.
+    volume_guard: the rule set's switch of the same name (guard.py).
     """
     config = config or load_feature_config()
     ends = list(ends) if ends is not None else window_ends(start, config=config)
@@ -682,7 +707,7 @@ def build_feature_table(
     visible = _cut(inputs, max(ends))
     scores = {
         tech: _score(df, inputs.cells.query("tech == @tech"), start, config,
-                     keep_baseline=baseline_out is not None)
+                     keep_baseline=baseline_out is not None, volume_guard=volume_guard)
         for tech, df in visible.kpis.items()
     }
     if baseline_out is not None:

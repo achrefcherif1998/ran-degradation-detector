@@ -137,7 +137,9 @@ def run(
     inputs, start = load_inputs(db, dataset_id)
     config = load_feature_config()
     stored: Dict[str, Deviations] = {}
-    table = build_feature_table(inputs, start, ends=ends, config=config, baseline_out=stored)
+    table = build_feature_table(
+        inputs, start, ends=ends, config=config, baseline_out=stored, volume_guard=rules.volume_guard
+    )
     scored = score_table(table, rules)
     documents = detection_documents(
         scored, inputs.cells, dataset_id=dataset_id, scorer=rules.scorer, window_hours=config.window_hours

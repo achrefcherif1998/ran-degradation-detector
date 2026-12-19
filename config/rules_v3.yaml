@@ -1,0 +1,141 @@
+# Layer 3 rules, Milestone 8 (docs/M8_PLAN.md): rules_v2 plus the volume-aware guard (guard.py).
+# Every weight, ramp, gate and threshold below is that of rules_v2.yaml, which is kept unchanged.
+scorer: rules_v3
+volume_guard: true
+static_features: false
+pending_hours: 24
+
+alert:
+  threshold: 0.12
+
+magnitude:
+  - {feature: dev_median, ramp: [1.5, 5]}
+  - {feature: dev_morning, ramp: [2, 6]}
+  - {feature: dev_afternoon, ramp: [2, 6]}
+  - {feature: dev_evening, ramp: [2, 6]}
+  - {feature: dev_night, ramp: [2, 6]}
+  - {feature: afternoon_night_contrast, ramp: [1.5, 5]}
+  - {feature: longest_run_h, ramp: [4, 13]}
+  - {feature: ho_conflict_pair_fail, ramp: [0.05, 0.25]}
+  - {feature: ul_int_aft_7d, ramp: [0.6, 1.05]}
+  - {feature: ul_int_aft_72h, ramp: [1.3, 2.2]}
+persistence:
+  - {feature: share_hours_beyond, ramp: [0, 0.35]}
+  - {feature: longest_run_h, ramp: [3, 11]}
+  - {feature: ul_int_aft_7d, ramp: [0.5, 0.8]}
+  - {feature: ul_int_aft_72h, ramp: [1.0, 1.6]}
+  - {feature: ho_conflict_fail_since_h, ramp: [0, 36]}
+traffic_floor: 0.5
+
+age: [ho_conflict_fail_since_h, ho_isolated_fail_since_h, hours_since_onset]
+sustained:
+  - {feature: ul_int_aft_7d, ramp: [0.5, 0.7]}
+  - {feature: ul_int_aft_72h, ramp: [0.9, 1.3]}
+
+# Weak single-KPI alerts that match no type wait; a large multi-KPI shift does not.
+watch:
+  windows: 4
+  fast:
+    - {feature: multi3_5s_h, ramp: [0, 3]}
+    - {feature: multi2_5s_h, ramp: [0, 6]}
+
+benign:
+  cutoff: 0.5
+  items:
+    - name: short, recovered, radio healthy
+      all:
+        - {feature: recovered, ramp: [0, 1]}
+        - {feature: duration_h, ramp: [36, 18]}
+        - {feature: [z_med__rsrp_avg, z_med__ss_rsrp_avg], ramp: [2, 1], abs: true}
+        - {feature: ho_isolated_fail, ramp: [0.10, 0.05], missing: 1}
+    - name: network-wide load shift, radio healthy
+      all:
+        - {feature: cm_load_shift, ramp: [2, 4], abs: true}
+        - {feature: duration_h, ramp: [60, 40]}
+        - {feature: multi3_5s_h, ramp: [3, 1]}
+        - {feature: [z_med__rsrp_avg, z_med__ss_rsrp_avg], ramp: [2, 1], abs: true}
+        - {feature: z_med__ul_interference_dbm, ramp: [2.5, 1.5]}
+        - {feature: ho_isolated_fail, ramp: [0.10, 0.05], missing: 1}
+
+evidence:
+  fired: 0.5
+  report_score: 0.3
+
+types:
+  interference_drift:
+    gate:
+      - {feature: ul_int_aft_7d, ramp: [0.45, 1.1], text: "UL interference {value:+.1f} sigma in the afternoon, 7 days"}
+      - {feature: z_med__sinr_ul_pusch, ramp: [-0.2, 0.15], text: "UL SINR {value:.1f} sigma worse"}
+    support:
+      - {feature: dev_evening, ramp: [5, 2], weight: 2, text: "evening deviation low ({value:.1f} sigma)"}
+      - {feature: afternoon_night_contrast, ramp: [0.5, 2], weight: 2, text: "afternoon {value:+.1f} sigma over night"}
+      - {feature: peak_slope, ramp: [0, 0.6], weight: 1, text: "daily peak growing {value:+.1f} sigma/day"}
+      - {feature: [z_med__rsrp_avg, z_med__ss_rsrp_avg], ramp: [2, 1], abs: true, weight: 1, text: "RSRP within normal ({value:+.1f} sigma)"}
+      - {feature: z_med__ul_mcs_avg, ramp: [0.5, 2], weight: 1, text: "UL MCS {value:.1f} sigma worse"}
+      - {feature: z_med__ue_tx_power_avg_dbm, ramp: [0.3, 1.2], weight: 1, tech: nr, text: "UE transmit power {value:+.1f} sigma"}
+      - {feature: z_med__ul_bler, ramp: [0.3, 1.2], weight: 1, tech: nr, text: "UL BLER {value:+.1f} sigma"}
+      - {feature: static__duplex_tdd, ramp: [0, 1], weight: 0.4, static: true, text: "TDD"}
+      - {feature: static__facing_sea, ramp: [0.5, 0.8], weight: 0.4, static: true, text: "sea-facing"}
+      - {feature: static__area_coastal, ramp: [0, 1], weight: 0.4, static: true, text: "coastal"}
+    contradict:
+      - {feature: [z_med__rsrp_avg, z_med__ss_rsrp_avg], ramp: [2, 5], penalty: 0.5, text: "RSRP {value:.1f} sigma worse"}
+      - {feature: step_sharpness_hourly, ramp: [0.75, 0.95], penalty: 0.2, text: "abrupt onset"}
+
+  congestion:
+    gate:
+      - {feature: x_prb_up_tput_down, ramp: [0.3, 0.65], text: "PRB up and user DL throughput down (both >= {value:.1f} sigma)"}
+    support:
+      - {feature: dev_evening, ramp: [2, 5], weight: 3, text: "evening deviation {value:+.1f} sigma"}
+      - {feature: corr_load_within_hour, ramp: [0.2, 0.6], weight: 2, text: "tracks load within the hour of day (r={value:.2f})"}
+      - {feature: z_med__rrc_users_avg, ramp: [0.5, 2.5], weight: 1, text: "users {value:+.1f} sigma"}
+      - {feature: peak_slope, ramp: [0, 0.6], weight: 1, text: "daily peak growing {value:+.1f} sigma/day"}
+    contradict:
+      - {feature: [z_med__rsrp_avg, z_med__ss_rsrp_avg], ramp: [2, 5], penalty: 0.5, text: "RSRP {value:.1f} sigma worse"}
+      - {feature: z_med__ul_interference_dbm, ramp: [1.5, 3], penalty: 0.4, text: "UL interference {value:+.1f} sigma"}
+
+  coverage_hole:
+    gate:
+      - {feature: [z_med__rsrp_avg, z_med__ss_rsrp_avg], ramp: [1.2, 2.8], text: "RSRP {value:.1f} sigma worse"}
+      - {feature: z_med__sinr_dl_avg, ramp: [1, 2.5], text: "DL SINR {value:.1f} sigma worse"}
+      - {feature: z_med__sinr_ul_pusch, ramp: [0.8, 2.2], text: "UL SINR {value:.1f} sigma worse"}
+    support:
+      - {feature: step_sharpness_hourly, ramp: [0.4, 0.8], weight: 2, text: "step-shaped onset"}
+      - {feature: change_24h, ramp: [0, 1], weight: 1, text: "parameter change in the last 24h"}
+      - {feature: z_med__cqi_avg, ramp: [1, 3], weight: 2, text: "CQI {value:.1f} sigma worse"}
+      - {feature: z_med__volte_cssr, ramp: [0.5, 2], weight: 1, tech: lte, text: "VoLTE setup success {value:.1f} sigma worse"}
+      - {feature: z_med__sgnb_addition_sr, ramp: [0.5, 2], weight: 1, tech: nr, text: "SgNB addition success {value:.1f} sigma worse"}
+      - {feature: z_med__scg_drop_rate, ramp: [0.5, 2], weight: 1, tech: nr, text: "SCG drop rate {value:+.1f} sigma"}
+    contradict:
+      - {feature: recovered, ramp: [0, 1], penalty: 0.3, text: "recovered"}
+
+  step_change:
+    gate:
+      - {feature: step_sharpness_hourly, ramp: [0.25, 0.5], text: "single sharp change point (sharpness {value:.2f})"}
+      - {feature: duration_h, ramp: [18, 24], text: "lasted {value:.0f}h"}
+    support:
+      - {feature: dev_median, ramp: [1.5, 4], weight: 2, text: "sustained {value:+.1f} sigma"}
+      - {feature: recovered, ramp: [1, 0], weight: 1, text: "not recovered"}
+      - {feature: change_24h, ramp: [0, 1], weight: 0.5, text: "parameter change in the last 24h"}
+    contradict:
+      - {feature: peak_slope, ramp: [0.5, 1.2], penalty: 0.3, text: "gradual ramp ({value:+.1f} sigma/day)"}
+      - {feature: afternoon_night_contrast, ramp: [1.5, 3.5], penalty: 0.5, text: "strong diurnal modulation"}
+      - {feature: z_med__ul_interference_dbm, ramp: [0.3, 0.8], penalty: 0.4, text: "UL interference {value:+.1f} sigma"}
+
+  # Failures confined to one or two relations, with healthy radio on both sides and not towards a
+  # whole site. A PCI conflict on the failing relation is support; it is not required.
+  handover_cluster:
+    gate:
+      - {feature: ho_isolated_fail, ramp: [0.10, 0.18], text: "handovers failing on one or two neighbor relations ({value:.0%})"}
+      - {feature: z_med__rsrp_avg, ramp: [2, 1], abs: true, missing: 1, text: "own RSRP within normal"}
+      - {feature: z_med__sinr_dl_avg, ramp: [2, 1], abs: true, missing: 1, text: "own DL SINR within normal"}
+      - {feature: ho_target_radio_z, ramp: [2.0, 1.0], missing: 1, text: "target cell RSRP within normal"}
+      - {feature: ho_target_site_fail_share, ramp: [0.95, 0.75], missing: 1, text: "other relations towards the target site working"}
+    support:
+      - {feature: ho_isolated_fail, ramp: [0.10, 0.25], weight: 2, text: "pair failure rate {value:.0%}"}
+      - {feature: ho_conflict_pair_fail, ramp: [0.05, 0.10], weight: 1, text: "PCI conflict on the failing relation"}
+      - {feature: x_ho_down_radio_stable, ramp: [0, 2], weight: 1, text: "handover success down with stable radio"}
+      - {feature: z_med__erab_drop_rate, ramp: [0.5, 2], weight: 0.5, text: "E-RAB drop rate {value:+.1f} sigma"}
+    contradict:
+      - {feature: [z_med__rsrp_avg, z_med__ss_rsrp_avg], ramp: [3, 6], penalty: 0.3, text: "RSRP {value:.1f} sigma worse"}
+    notes:
+      - {feature: ho_no_pci_change, ramp: [0, 1], text: "no PCI change on record"}

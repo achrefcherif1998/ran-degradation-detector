@@ -89,6 +89,7 @@ def causal_deviations(
     *,
     cells: Optional[pd.DataFrame] = None,
     warmup_days: int = 21,
+    volume_guard: bool = False,
 ) -> CausalDeviations:
     """Rolling and frozen deviations for one technology.
 
@@ -96,7 +97,7 @@ def causal_deviations(
     """
 
     def score(flagged: Optional[pd.DataFrame]) -> Deviations:
-        result = compute_deviations(kpis, config, flagged=flagged)
+        result = compute_deviations(kpis, config, flagged=flagged, volume_guard=volume_guard)
         if cells is None:
             return result
         z = remove_common_mode(result.z, cells, config=config)

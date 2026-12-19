@@ -50,15 +50,17 @@ Today's score is a robust z-score against the cell's history. For a success rate
 
 | Attempts in the hour | z of one failure, if the spread is on the floor | Binomial deviate of one failure |
 |---|---|---|
-| 1 | 1424 | 2.97 |
-| 4 | 353 | 2.51 |
-| 10 | 139 | 2.17 |
-| 30 | 43 | 1.70 |
-| 100 | 10 | 1.04 |
+| 1 | 961 | 2.97 |
+| 4 | 238 | 2.51 |
+| 10 | 94 | 2.17 |
+| 30 | 29 | 1.70 |
+| 100 | 6.7 | 1.04 |
+
+*Corrected on 2026-12-19, during deliverable 2: the middle column first left out the factor 1.4826 that the detector applies to the spread, so it read 1424, 353, 139, 43 and 10. The binomial column and the choice of G3 do not change.*
 
 | Option | How | For | Against |
 |---|---|---|---|
-| G1 skip low-attempt hours | rate is missing below a minimum | simplest | to keep one failure harmless against this floor the minimum would be several hundred attempts, which blanks most hours; at 30 one failure is still 43 |
+| G1 skip low-attempt hours | rate is missing below a minimum | simplest | to keep one failure harmless against this floor the minimum would be several hundred attempts, which blanks most hours; at 30 one failure is still 29 |
 | G2 sum over a window | failures / attempts over 6, 24 or 72 h | good power for rare failures | slows the step-shaped onset; a 72 h sum replaces the hourly signal the rules use |
 | G3 binomial-aware deviation | score the failure count against what the attempts allow | scales with volume by itself; no minimum needed | assumes independent attempts; real counters cluster, so it will still be too confident there |
 

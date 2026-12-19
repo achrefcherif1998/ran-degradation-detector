@@ -112,6 +112,8 @@ class EvidenceRule(_Strict):
 class RulesConfig(_Strict):
     scorer: str = "rules_v1"
     static_features: bool
+    # Score counted rates against their attempts (guard.py). Acts when the features are built.
+    volume_guard: bool = False
     pending_hours: float
     alert: AlertRule
     magnitude: List[Ramp] = Field(min_length=1)
