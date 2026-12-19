@@ -188,6 +188,9 @@ RATES = [
 
 def check_values(df: pd.DataFrame, v1: pd.DataFrame) -> None:
     values, reference = kpi_values(df), kpi_values(v1)
+    # v2 also carries attempt counts (Milestone 8, tests/test_attempt_columns.py); compare what v1 has.
+    assert all(c.endswith("_att") for c in values.columns.difference(reference.columns))
+    values = values[list(reference.columns)]
     np.testing.assert_array_equal(values.isna().to_numpy(), reference.isna().to_numpy())
     glitched = (reference == GLITCH_SENTINEL).all(axis=1)
     np.testing.assert_array_equal((values == GLITCH_SENTINEL).to_numpy(),

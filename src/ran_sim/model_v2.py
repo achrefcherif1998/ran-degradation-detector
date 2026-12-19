@@ -95,7 +95,14 @@ def _ar1(innovations: np.ndarray) -> np.ndarray:
     return np.asarray(lfilter([1.0], [1.0, -AR_PHI], innovations))
 
 
-def counted(rng: np.random.Generator, p: np.ndarray, users: np.ndarray, per_user: float) -> np.ndarray:
-    """The rate observed over the hour's attempts, each succeeding (or dropping) with `p`."""
+def counted_with_attempts(
+    rng: np.random.Generator, p: np.ndarray, users: np.ndarray, per_user: float
+) -> Tuple[np.ndarray, np.ndarray]:
+    """The rate observed over the hour's attempts, each succeeding (or dropping) with `p`, and the attempts."""
     attempts = np.maximum(rng.poisson(per_user * users), 1)
-    return rng.binomial(attempts, np.clip(p, 0.0, 1.0)) / attempts
+    return rng.binomial(attempts, np.clip(p, 0.0, 1.0)) / attempts, attempts
+
+
+def counted(rng: np.random.Generator, p: np.ndarray, users: np.ndarray, per_user: float) -> np.ndarray:
+    """The observed rate alone."""
+    return counted_with_attempts(rng, p, users, per_user)[0]

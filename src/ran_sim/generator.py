@@ -369,6 +369,7 @@ def generate_kpi_series(
     glitch_mask = rng.random(hours) < GLITCH_RATE
 
     smooth_ho = None
+    attempts: Dict[str, np.ndarray] = {}
     if "counted" in on:
         users = rrc_users_avg.astype(float)
         ho_attempts = extra.poisson(users)
@@ -381,7 +382,7 @@ def generate_kpi_series(
             "scg_drop_rate": scg_drop_rate,
         }
         for name, p in rates.items():
-            rates[name] = model_v2.counted(extra, p, users, model_v2.ATTEMPTS_PER_USER[name])
+            rates[name], attempts[name] = model_v2.counted_with_attempts(extra, p, users, model_v2.ATTEMPTS_PER_USER[name])
         rrc_setup_sr, erab_setup_sr = rates["rrc_setup_sr"], rates["erab_setup_sr"]
         erab_drop_rate, scg_drop_rate = rates["erab_drop_rate"], rates["scg_drop_rate"]
         volte_cssr, volte_drop_rate = rates["volte_cssr"], rates["volte_drop_rate"]
@@ -435,6 +436,8 @@ def generate_kpi_series(
             "scg_drop_rate": scg_drop_rate,
             "ue_tx_power_avg_dbm": ue_tx_power_avg_dbm,
         })
+    # Attempt counts of the counted rates (docs/M8_PLAN.md), after every column that was there before.
+    kpis.update({f"{name}_att": n for name, n in attempts.items() if name in kpis})
 
     data: Dict[str, Any] = {
         "ts": timestamps,

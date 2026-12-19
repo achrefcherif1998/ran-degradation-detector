@@ -58,7 +58,9 @@ def frame_hash(frame: pd.DataFrame) -> str:
 def test_default_output_is_byte_identical_to_the_run_commit(name: str) -> None:
     arm, family, seed = name.split("/")
     inputs, truth = build_inputs(load_scenario_file(f"config/scenarios/m7/{arm}/{family}.yaml", seed=int(seed)))
-    frames = {**inputs.kpis, "cells": inputs.cells, "log": inputs.change_log, "ho": inputs.ho_relations, "truth": truth}
+    # The attempt columns came after the run commit (Milestone 8); the hashes cover the columns that existed then.
+    kpis = {t: df.drop(columns=[c for c in df.columns if c.endswith("_att")]) for t, df in inputs.kpis.items()}
+    frames = {**kpis, "cells": inputs.cells, "log": inputs.change_log, "ho": inputs.ho_relations, "truth": truth}
     assert {k: frame_hash(f) for k, f in frames.items()} == RUN_COMMIT_SHA256[name]
 
 

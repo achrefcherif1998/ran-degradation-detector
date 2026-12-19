@@ -1,6 +1,15 @@
 # Milestone 8 plan: volume-aware guard for rate KPIs (`rules_v3`)
 
-**Plan only. Nothing is built until it is approved.** The ML comparison moves to a later milestone. `rules_v2`, its frozen files and every published result stay as they are.
+**Approved, with the additions below.** The ML comparison moves to a later milestone. `rules_v2`, its frozen files and every published result stay as they are.
+
+## Approval and additions
+
+The plan was approved with all four recommendations (D1-D4) and these additions, which take precedence over the text below.
+
+1. The M8 protocol states the expected run time (three arms of 120 datasets on seeds 2001-2030, `rules_v2` and `rules_v3` scored on the same datasets) and the sleep, update and environment precautions used for Milestone 7.
+2. Arm A-counted gets its own marks, predictions and pass/miss rules, committed in the protocol before any run, like arms A and B.
+3. Nothing from COOPER is committed to git beyond a download script and file checksums, and the data is not redistributed. It is treated as research-only until the authors answer about the licence.
+4. Every stop point is kept: after the seed guard and attempt columns, after tuning on seeds 1-10 (diagnosis note), at the protocol and freeze (frozen ids), and after the validation run.
 
 ## Why
 
@@ -32,7 +41,7 @@ Switched on alone on top of the first simulator, **counted rates** raise healthy
 - `<kpi>_att` for the nine rates, present **only when the `counted` ingredient is on** (all of `v2`). `counted` returns the `n` it already draws, so no random number is added or moved.
 - Missing and glitched hours are marked in the new columns as in the others.
 - **Regression test:** against the tagged current `master`, `v1` output is byte-identical with no new column; every existing `v2` column, the relation counts and the ground truth are byte-identical; `rate x att` is a whole number; `rules_v2` gives identical features and detections with the new columns present.
-- **One existing test must change:** `tests/test_m7_explore.py` hashes whole `v2` frames, so it has to drop `*_att` before hashing. Its stored hashes stay.
+- **Two existing tests change** (the plan first said one): `tests/test_m7_explore.py` hashes whole `v2` frames, so it drops `*_att` before hashing and keeps its stored hashes; `tests/test_model_v2.py` compared `v2` with `v1` column for column, so it now compares the columns `v1` has and checks that the only extras are `*_att`.
 - **Real counters:** the attempt column is the counter the rate is divided by. In COOPER: `RRC.ConnEstabAtt` for RRC setup and `MM.HoExe{Intra,Inter}FreqReqOut` for handovers. For drop rates it is the number of releases, and for SgNB addition and VoLTE setup the matching attempt counters; exact 3GPP names to be confirmed against TS 32.425 and TS 28.552. The adapter supplies attempts and the rate, never a rate alone when a count exists.
 
 ## 2. Guard options
