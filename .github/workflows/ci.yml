@@ -54,4 +54,5 @@ jobs:
       - name: Run pytest
         env:
           MONGO_URI: mongodb://localhost:27017/ran
-        run: pytest -q
+        # `python -m` puts the repository root on sys.path, which the dashboard tests import from.
+        run: python -m pytest -q
