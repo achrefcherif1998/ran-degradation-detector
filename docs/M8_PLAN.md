@@ -10,6 +10,7 @@ The plan was approved with all four recommendations (D1-D4) and these additions,
 2. Arm A-counted gets its own marks, predictions and pass/miss rules, committed in the protocol before any run, like arms A and B.
 3. Nothing from COOPER is committed to git beyond a download script and file checksums, and the data is not redistributed. It is treated as research-only until the authors answer about the licence.
 4. Every stop point is kept: after the seed guard and attempt columns, after tuning on seeds 1-10 (diagnosis note), at the protocol and freeze (frozen ids), and after the validation run.
+5. The 12 slow regression cases (`tests/test_guard_regression.py`, `RAN_FULL_REGRESSION=1`) are run again at the freeze commit, and must pass, before any validation run. The M8 protocol says so.
 
 ## Why
 

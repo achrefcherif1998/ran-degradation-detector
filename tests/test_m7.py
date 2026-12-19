@@ -3,6 +3,8 @@
 No test here generates anything for seeds 1001-1030: the run is exercised with other seeds and
 made-up datasets.
 """
+import sys
+import subprocess
 import json
 import re
 from pathlib import Path
@@ -98,13 +100,54 @@ def test_frozen_ids_are_the_ones_in_the_protocol() -> None:
     assert dict(rows) == m7.FROZEN and len(rows) == 15
 
 
-def test_frozen_files_at_head_match() -> None:
-    assert m7.frozen_differences() == []
+# The commit the Milestone 7 run was made at, in the rewritten history (docs/HISTORY_REWRITE.md).
+# Later work may change the detector and the evaluation code; what was run is checked there.
+RUN_COMMIT = "52546d7"
+# Rules, baseline, features, topology and scenarios must also still be what was run.
+STILL_FROZEN = [path for path in m7.FROZEN if path.startswith("config/")]
+
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def require_run_commit(commit: str) -> None:
+    found = subprocess.run(["git", "cat-file", "-e", f"{commit}^{{commit}}"], capture_output=True)
+    if found.returncode != 0:
+        pytest.fail(f"the Milestone 7 run commit {commit} is not in this repository's history; "
+                    "fetch the full history (git fetch --unshallow)")
+
+
+def test_the_frozen_ids_are_those_of_the_run_commit() -> None:
+    require_run_commit(RUN_COMMIT)
+    assert {path: git("rev-parse", f"{RUN_COMMIT}:{path}") for path in m7.FROZEN} == m7.FROZEN
+    assert m7.FROZEN["src/ran_detect"].startswith("b008edc")
+
+
+def test_a_missing_run_commit_fails_with_a_message() -> None:
+    with pytest.raises(pytest.fail.Exception, match="not in this repository's history"):
+        require_run_commit("0" * 40)
+
+
+def test_the_frozen_configuration_is_unchanged_at_head() -> None:
+    assert len(STILL_FROZEN) == 9
+    assert [p for p in m7.frozen_differences() if p in STILL_FROZEN] == []
 
 
 def test_a_changed_frozen_id_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(m7.FROZEN, "config/rules_v2.yaml", "0" * 40)
-    assert m7.frozen_differences() == ["config/rules_v2.yaml"]
+    assert "config/rules_v2.yaml" in m7.frozen_differences()
+
+
+def test_the_m7_run_refuses_the_new_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    def never(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the run must not start")
+
+    monkeypatch.setattr(m7, "run_heldout", never)  # so that nothing is generated even if it did not refuse
+    monkeypatch.setenv("RAN_ALLOW_HELDOUT_SEEDS", "1")
+    monkeypatch.setattr(sys, "argv", ["m7", "run"])
+    with pytest.raises(SystemExit, match="frozen files differ from the protocol.*src/ran_detect"):
+        m7.main()
 
 
 def test_the_identity_covers_the_simulator_and_scenario_copies() -> None:

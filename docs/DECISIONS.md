@@ -143,3 +143,10 @@ SPEC sections 7-9 are copied from the original `AGENT_PROMPT.md`; the only edits
 - **`test_default_output_is_byte_identical_to_the_run_commit` (three cases) is deselected in `.github/workflows/ci.yml` only.** Its hashes were recorded on the Windows machine of the held-out run, and all three cases fail on Linux. In the one case compared value by value (arm A, `m4_mixed`, seed 1), a few floating-point columns differed by at most 4.4e-16; every other column was equal. The other two cases were not compared value by value.
 - The test, its hashes, the simulator, the detector and the frozen files are unchanged. The test still runs locally.
 - CI therefore does not check that the default simulator output matches the run commit. Run the suite on the reference machine after any change under `src/ran_sim`.
+
+## Milestone 8: the Milestone 7 freeze checks moved to the run commit
+
+- **Why they moved.** Two tests required the frozen ids to match `HEAD`. The volume guard of `rules_v3` has to change `src/ran_detect`, so they could only fail from then on, although what Milestone 7 ran has not changed.
+- **What is checked now** (`tests/test_m7.py`): every id in the table of `docs/M7_PROTOCOL.md` against `git rev-parse <run commit>:<path>` at the run commit `52546d7` (`421f9ab` before the history rewrite), failing if that commit is missing; the configuration and scenario files also at `HEAD`.
+- **What no longer is:** that the detector and evaluation code at `HEAD` are the frozen ones. `rules_v2` behaviour is covered by `tests/test_guard_regression.py` (slow, not run in CI).
+- **`python -m ran_eval.m7 run` still refuses** to run on code that differs from the frozen ids.
