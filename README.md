@@ -53,7 +53,7 @@ More under [API and dashboard](#api-and-dashboard).
 | Held-out | [M7](docs/M7_PROTOCOL.md) | [M7 results](docs/M7_RESULTS.md) |
 | After the run (in-sample) | none | [M7 exploratory study](docs/M7_EXPLORATORY.md) |
 
-Design decisions are in [`docs/DECISIONS.md`](docs/DECISIONS.md), the specification in [`docs/SPEC.md`](docs/SPEC.md).
+Design decisions are in [`docs/DECISIONS.md`](docs/DECISIONS.md), the specification in [`docs/SPEC.md`](docs/SPEC.md). Commit hashes cited in the documents are from before a one-time history rewrite; [`docs/HISTORY_REWRITE.md`](docs/HISTORY_REWRITE.md) maps them.
 
 ## Quick Start
 
