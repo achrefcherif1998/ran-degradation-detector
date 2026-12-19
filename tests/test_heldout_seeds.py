@@ -139,3 +139,42 @@ def test_reserved_seeds_open_with_their_own_flag(monkeypatch: pytest.MonkeyPatch
 @pytest.mark.parametrize("seed", [100, 111])
 def test_seeds_next_to_the_reserved_range_are_open(seed: int) -> None:
     check_dataset_seed(seed)
+
+
+# --- seeds 2001-2030, the Milestone 8 validation range (docs/M8_PLAN.md) ---
+
+M8_ENV = "RAN_ALLOW_M8_SEEDS"
+
+
+@pytest.mark.parametrize("seed", [2001, 2015, 2030])
+def test_m8_validation_seeds_are_refused(monkeypatch: pytest.MonkeyPatch, seed: int) -> None:
+    monkeypatch.delenv(M8_ENV, raising=False)
+    with pytest.raises(HeldOutSeedError, match="Milestone 8 validation range"):
+        check_dataset_seed(seed)
+
+
+@pytest.mark.parametrize("seed", [2000, 2031])
+def test_seeds_next_to_the_m8_range_are_open(monkeypatch: pytest.MonkeyPatch, seed: int) -> None:
+    monkeypatch.delenv(M8_ENV, raising=False)
+    check_dataset_seed(seed)
+
+
+@pytest.mark.parametrize("other", [ALLOW_ENV, "RAN_ALLOW_RESERVED_SEEDS"])
+def test_the_older_flags_do_not_open_the_m8_range(monkeypatch: pytest.MonkeyPatch, other: str) -> None:
+    monkeypatch.delenv(M8_ENV, raising=False)
+    monkeypatch.setenv(other, "1")
+    with pytest.raises(HeldOutSeedError):
+        check_dataset_seed(2001)
+
+
+def test_the_m8_range_opens_with_its_own_flag(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(M8_ENV, "1")
+    check_dataset_seed(2001)
+
+
+def test_generation_refuses_an_m8_seed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(M8_ENV, raising=False)
+    with pytest.raises(HeldOutSeedError, match="Milestone 8"):
+        generate_topology(seed=2001)
+    with pytest.raises(ValueError, match="Milestone 8"):
+        load_scenario_file("config/scenarios/m4_mixed.yaml", seed=2030)
