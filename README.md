@@ -2,6 +2,28 @@
 
 [![CI](https://github.com/achrefcherif1998/ran-degradation-detector/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/achrefcherif1998/ran-degradation-detector/actions/workflows/ci.yml)
 
+## What is this?
+
+A mobile network is thousands of antennas (cells), each one reporting numbers every hour: how many users are connected, how fast their data is, how many calls drop, how much interference it hears. Engineers cannot watch all of them by hand.
+
+**RAN Degradation Detector** is a tool that watches the hourly KPIs of 4G and 5G cells, learns what "normal" looks like for each cell, notices when a cell starts to go wrong, and says what the likely cause is, with evidence. It produces a ranked worklist: look at these cells first, this is probably the problem, and this is why.
+
+### What it can do
+
+- **Learns normal per cell.** A baseline for each cell by hour of day and weekday or weekend, so a busy city cell at 6pm and a quiet rural cell at 3am are each judged against their own normal.
+- **Diagnoses, not just flags.** Each alert gets an independent match score for five fault types: congestion, interference drift (the daytime radio-noise rise typical of coastal TDD cells), step change (a sudden power or bandwidth cut), coverage hole (for example a tilt change) and handover cluster (conflicting cell identities).
+- **Avoids false alarms from harmless events.** A stadium event or a public holiday changes traffic without a fault, and the tool tries not to flag them.
+- **Ranks by importance.** Severity combines how big the deviation is, how long it has lasted, how much traffic the cell carries, and how likely a benign cause is. Alerts that are too young or too weak to classify are shown as held back, not hidden.
+- **Understands 4G and 5G together.** Separate 4G and 5G views, and a correlation view that puts a cell next to the other-technology cell on the same site, so a problem that affects both can be viewed in one place.
+- **Explains itself.** Every alert carries plain-language evidence and the baseline band it was compared against.
+- **Dashboard and API.** A Streamlit dashboard (worklist, 4G, 5G, correlation, map, evaluation, drift analysis) on top of a FastAPI service and MongoDB, started with one `docker compose up`.
+- **Scenario simulator.** A configurable generator of synthetic networks with injected faults and recorded ground truth, so the detector can be measured against the truth.
+- **Pre-registered evaluation.** Marks, held-out seeds and misses are all documented. See the results and the limitations below.
+
+### What to know first
+
+Real operator data is not public, so the tool has been evaluated only on simulated networks. It works well on data from its own simulator and much less well on a second simulator with a different noise model. Both results are reported, with their limits, below.
+
 Synthetic 4G/5G cell KPI generator with rules-based degradation detection, an API and a dashboard. **All data is synthetic**: nothing here has been run on a real network.
 
 ## Headline results
