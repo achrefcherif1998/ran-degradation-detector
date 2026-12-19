@@ -2,37 +2,39 @@
 
 [![CI](https://github.com/achrefcherif1998/ran-degradation-detector/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/achrefcherif1998/ran-degradation-detector/actions/workflows/ci.yml)
 
-Synthetic 4G/5G cell KPI generator with rules-based degradation detection, an API and a dashboard. **All data is synthetic**: nothing here has been run on a real network.
+**Built with:** Python, FastAPI, Streamlit, MongoDB, Docker
+
+Detects and diagnoses degrading 4G/5G cells from hourly KPIs, with a ranked worklist, API and dashboard. Evaluated only on simulated networks.
 
 ## What is this?
 
 A mobile network is thousands of antennas (cells), each one reporting numbers every hour: how many users are connected, how fast their data is, how many calls drop, how much interference it hears. Engineers cannot watch all of them by hand.
 
-**RAN Degradation Detector** is a tool that watches the hourly KPIs of 4G and 5G cells, learns what "normal" looks like for each cell, notices when a cell starts to go wrong, and says what the likely cause is, with evidence. It produces a ranked worklist: look at these cells first, this is probably the problem, and this is why.
+**RAN Degradation Detector** is a tool that watches the hourly KPIs (key performance indicators) of 4G and 5G cells, learns what "normal" looks like for each cell, notices when a cell starts to go wrong, and says what the likely cause is, with evidence. It produces a ranked worklist: look at these cells first, this is probably the problem, and this is why.
 
 ### What it can do
 
 - **Learns normal per cell.** A baseline for each cell by hour of day and weekday or weekend, so a busy city cell at 6pm and a quiet rural cell at 3am are each judged against their own normal.
-- **Diagnoses, not just flags.** Each alert gets an independent match score for five fault types: congestion, interference drift (the daytime radio-noise rise typical of coastal TDD cells), step change (a sudden power or bandwidth cut), coverage hole (for example a tilt change) and handover cluster (conflicting cell identities).
+- **Diagnoses, not just flags.** Each alert gets an independent match score for five fault types: congestion, interference drift (a daytime interference rise on coastal cells, caused by atmospheric ducting), step change (a sudden power or bandwidth cut), coverage hole (for example a tilt change) and handover cluster (conflicting cell identities).
 - **Avoids false alarms from harmless events.** A stadium event or a public holiday changes traffic without a fault, and the tool tries not to flag them.
 - **Ranks by importance.** Severity combines how big the deviation is, how long it has lasted, how much traffic the cell carries, and how likely a benign cause is. Alerts that are too young or too weak to classify are shown as held back, not hidden.
 - **Understands 4G and 5G together.** Separate 4G and 5G views, and a correlation view that puts a cell next to the other-technology cell on the same site, so a problem that affects both can be viewed in one place.
 - **Explains itself.** Every alert carries plain-language evidence and the baseline band it was compared against.
 - **Dashboard and API.** A Streamlit dashboard (worklist, 4G, 5G, correlation, map, evaluation, drift analysis) on top of a FastAPI service and MongoDB, started with one `docker compose up`.
 - **Scenario simulator.** A configurable generator of synthetic networks with injected faults and recorded ground truth, so the detector can be measured against the truth.
-- **Pre-registered evaluation.** Marks, held-out seeds and misses are all documented. See the results and the limitations below.
+- **Pre-registered evaluation** (pass criteria written down before each test run). Marks, held-out seeds and misses are all documented. See the results and the limitations below.
 
 ### What to know first
 
-Real operator data is not public, so the tool has been evaluated only on simulated networks. It works well on data from its own simulator and much less well on a second simulator with a different noise model. Both results are reported, with their limits, below.
+Real operator data is not public, so the tool has been evaluated only on simulated networks. It works mostly well on data from its own simulator and much less well on a second simulator with a different noise model. Both results are reported, with their limits, below.
 
 ![Worklist: ranked cells with a banner counting held-back alerts](docs/dashboard/1_worklist.png)
 
-All from the Docker Compose stack, on synthetic data.
+Worklist page (synthetic data).
 
 ## Try it
 
-With Docker and Docker Compose:
+With Docker and Docker Compose. Docker Desktop must be running, and ports 8501, 8000 and 27017 must be free. The first start takes several minutes.
 
 ```bash
 # Start MongoDB, generate two 42-day datasets (m4_mixed and m5b_nr, seed 1), score them, load the
@@ -41,6 +43,12 @@ docker compose up --build
 ```
 
 Open the dashboard at <http://localhost:8501>. The Compose file is for local use: it publishes MongoDB on port 27017 with the example password `example`.
+
+To stop it:
+
+```bash
+docker compose down
+```
 
 <details>
 <summary>Run the generator outside Docker</summary>
@@ -60,13 +68,15 @@ python -m ran_sim generate --scenario config/scenarios/healthy.yaml
 
 On 120 unseen datasets from the same simulator it passed 39 of 41 pre-set tests; on 120 from a version of the simulator with a different traffic and noise model it passed 13 of 41.
 
+On arm A, 0.996 to 1.000 of the injected 4G step changes, coverage holes, handover clusters and congestion events were detected and 0.808 to 0.983 typed correctly; for 4G interference drift, over all events, it was 0.762 detected and 0.554 typed; for the 5G ducts and coverage holes, 0.989 to 1.000 detected and 0.876 to 0.939 typed.
+
 Held-out evaluation: seeds 1001-1030, frozen rules (`rules_v2`), marks committed before the run, one run. The two arms are never pooled.
 
 | | Arm A: the first simulator | Arm B: a second traffic and noise model |
 |---|---|---|
 | Pre-registered marks passed | **39 of 41** | **13 of 41** |
-| False episodes /100 cells/week, healthy (mark <= 1.30) | 1.43 (95% interval 1.22-1.68), a miss | 37.8 (36.8-38.6) |
-| Low-density precision (mark >= 0.45) | 0.47 | 0.037 |
+| False episodes /100 cells/week, healthy (mark <= 1.30) | 1.43 (95% interval 1.22-1.68), a miss | 37.8 (36.8-38.6), a miss |
+| Low-density precision (mark >= 0.45) | 0.47, pass | 0.037, a miss |
 
 **Glossary**
 
@@ -81,7 +91,7 @@ Held-out evaluation: seeds 1001-1030, frozen rules (`rules_v2`), marks committed
 ### Limitations
 
 - **Arm B fails, and the cause is not identified.** `rules_v2` has to be treated as specific to the first simulator.
-- **Weak interference drift is missed.** On arm A, 0.76 of all drift events are detected and 0.55 typed.
+- **Weak interference drift is missed.** On arm A, 0.76 of all drift events are detected and 0.55 typed; from 4 dB effective, 0.88 are typed correctly.
 - **Overlapping faults are mistyped.** With events moved onto cells that already have one, the share typed correctly falls to 0.18 for handover clusters, 0.30 for interference drift and 0.61 for congestion, although nearly all are still detected.
 - **Inland ducts are read as interference drift.** A duct-shaped UL interference rise on inland cells was detected 80 of 80 times and typed as drift 78 times: the rules cannot tell an inland cell from a coastal one.
 
@@ -159,7 +169,8 @@ Tests default to the Compose credentials; set `MONGO_URI` to use another server.
 
 ## About
 
-Built by **Achref Cherif**: ICT master's in Padua, RF/RNO background at Huawei.<br>
+Built by **Achref Cherif**: ICT master's in Padua, RF/RNO (radio network planning and optimisation) background at Huawei.<br>
+I built it to turn field RF/RNO experience into a data-analysis project.<br>
 GitHub: [achrefcherif1998](https://github.com/achrefcherif1998)
 
 ## License
