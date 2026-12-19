@@ -146,7 +146,7 @@ Design decisions are in [`docs/DECISIONS.md`](docs/DECISIONS.md), the specificat
 
 ```bash
 docker compose up -d mongo   # the smoke tests need a real MongoDB
-pytest -q
+python -m pytest -q   # not bare `pytest`: the dashboard tests import from the repository root
 ruff check .
 mypy .
 ```
