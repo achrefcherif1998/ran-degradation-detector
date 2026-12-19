@@ -4,8 +4,10 @@ The hashes below were taken with the code of the run commit 421f9ab, before the 
 on the machine of the held-out run. Simulator output only; nothing here runs a detector.
 """
 import hashlib
+import json
 import zlib
 from datetime import date
+from pathlib import Path
 from typing import Any, Dict
 
 import numpy as np
@@ -184,3 +186,16 @@ def test_the_study_builds_no_held_out_seed_and_reuses_the_baseline() -> None:
     todo = m7_explore.jobs()
     assert {seed for _, _, seed in todo} == set(range(1, 11))
     assert not [j for j in todo if j[0] in ("v1", "no_part_of_day")]
+
+
+def test_drift_over_all_events_is_reported() -> None:
+    truth = pd.DataFrame({"scenario_type": ["interference_drift", "step_change", "interference_drift"]})
+    outcomes = truth.assign(detected=[True, True, False], typed=[False, True, False])
+    assert m7_explore.drift_counts(outcomes) == (1, 0, 2)
+
+
+def test_the_committed_study_has_drift_rates_for_every_stress_variant() -> None:
+    numbers = json.loads(Path("docs/m7/exploratory.json").read_text(encoding="utf-8"))
+    for block in numbers["stress"].values():
+        assert 0 <= block["values"]["mixed/typed__interference_drift"] <= 1
+        assert block["values"]["mixed/detected__interference_drift"] >= block["values"]["mixed/typed__interference_drift"]

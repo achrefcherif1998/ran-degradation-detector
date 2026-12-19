@@ -255,11 +255,24 @@ def load(variant: str, family: str, seed: int) -> Tuple[pd.DataFrame, pd.DataFra
 
 def measure(variant: str, family: str, rules: Any) -> Tuple[Dict[str, float], Dict[str, Tuple[float, float]]]:
     """The marked quantities of one family on seeds 1-10, with bootstrap intervals."""
-    parts = []
+    parts, drift = [], np.zeros(3, dtype=int)
     for seed in SEEDS:
         table, truth = load(variant, family, seed)
-        parts.append(m7.dataset_stats(family, score_table(table, rules), truth, seed))
-    return m7.combine(parts), m7.bootstrap(parts)
+        scored = score_table(table, rules)
+        parts.append(m7.dataset_stats(family, scored, truth, seed))
+        if family == MIXED:
+            drift += drift_counts(detection.event_outcomes(scored, truth))
+    values = m7.combine(parts)
+    if family == MIXED:  # the marks cover only drift from 2 dB (detected) and 4 dB (typed)
+        values["mixed/detected__interference_drift"] = float(drift[0] / drift[2])
+        values["mixed/typed__interference_drift"] = float(drift[1] / drift[2])
+    return values, m7.bootstrap(parts)
+
+
+def drift_counts(outcomes: pd.DataFrame) -> Tuple[int, int, int]:
+    """(detected, typed, events) over every interference drift event."""
+    drift = outcomes[outcomes["scenario_type"] == "interference_drift"]
+    return int(drift["detected"].sum()), int(drift["typed"].sum()), int(len(drift))
 
 
 def measure_inland(rules: Any) -> Dict[str, Any]:
@@ -350,6 +363,10 @@ def markdown(numbers: Mapping[str, Any]) -> str:
         rows = [[f"`{name}`"] + [_cell(block, f"mixed/{key}__{kind}", digits) for kind in KINDS]
                 for name, block in numbers["stress"].items()]
         lines += [f"### {title}, per injected type (m4_mixed)", ""] + _table(["Variant", *KINDS], rows)
+    lines += [
+        "Drift columns cover every injected drift event. `no_part_of_day` blanks the features; the rule items "
+        "that read them then take their value for a missing feature.", "",
+    ]
     inland = numbers["inland_duct"]
     lines += [
         "## Inland duct", "",

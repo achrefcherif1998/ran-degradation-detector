@@ -264,7 +264,7 @@ Screenshots, from the Compose stack (`m5b_nr`, window end 2024-07-06; the evalua
 | [Worklist](docs/dashboard/1_worklist.png) | [4G](docs/dashboard/2_4g.png) |
 | [5G, NR duct with the synthetic overlay on](docs/dashboard/3_5g_nr.png) | [Correlation, a co-sited duct (5G_cell_53 and 4G_cell_139)](docs/dashboard/4_correlation_cosited_duct.png) |
 | [Map](docs/dashboard/5_map.png) | [Evaluation](docs/dashboard/6_evaluation.png) |
-| [Drift against effective dB](docs/dashboard/7_drift.png) | |
+| [Drift against effective dB](docs/dashboard/7_drift.png) | [Evaluation, held-out arm B](docs/dashboard/8_evaluation_arm_b.png) |
 
 ## Development
 
@@ -307,6 +307,13 @@ The protocol, marks and predictions are in [`docs/M7_PROTOCOL.md`](docs/M7_PROTO
 | Low-density precision (>= 0.45) | 0.47 | 0.037 |
 
 Arm B tests traffic and noise shape, not different physics: both models share the KPI relationships and the same author. The cause of its failure is not identified.
+
+After the run, each `v2` ingredient was switched on alone and the stress tests and ablations of the protocol were run, all on seeds 1-10: [`docs/M7_EXPLORATORY.md`](docs/M7_EXPLORATORY.md). **It is exploratory and in-sample**; it does not identify the cause of the arm B failure on unseen data and changes no result.
+
+```bash
+python -m ran_eval.m7_explore build    # about 5 hours on mains; cached in results/m7/explore
+python -m ran_eval.m7_explore report
+```
 
 **Seeds 1001-1030 are spent.** `python -m ran_eval.m7 run` refuses to run while `docs/m7/heldout.json` exists.
 

@@ -1,0 +1,1229 @@
+{
+ "seeds": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "label": "exploratory, in-sample",
+ "ingredients": {
+  "v1": {
+   "what": "first simulator (arm A)",
+   "values": {
+    "healthy/false_per_100_cells_week": 1.2054794520547945,
+    "healthy/false_per_100_cells_week_nr": 1.821917808219178,
+    "low/false_per_100_cells_week": 1.2210648728308053,
+    "low/precision": 0.5139664804469274
+   },
+   "intervals": {
+    "healthy/false_per_100_cells_week": [
+     1.0,
+     1.452054794520548
+    ],
+    "healthy/false_per_100_cells_week_nr": [
+     1.3424657534246576,
+     2.3972602739726026
+    ],
+    "low/false_per_100_cells_week": [
+     0.9827467772423926,
+     1.5012953432784963
+    ],
+    "low/precision": [
+     0.4642857142857143,
+     0.5705521472392638
+    ]
+   }
+  },
+  "load_shape": {
+   "what": "daily load shape and per-cell phase shift only",
+   "values": {
+    "healthy/false_per_100_cells_week": 1.178082191780822,
+    "healthy/false_per_100_cells_week_nr": 1.678082191780822,
+    "low/false_per_100_cells_week": 1.1789591875607774,
+    "low/precision": 0.5172413793103449
+   },
+   "intervals": {
+    "healthy/false_per_100_cells_week": [
+     0.9041095890410958,
+     1.5068493150684932
+    ],
+    "healthy/false_per_100_cells_week_nr": [
+     1.0068493150684932,
+     2.4452054794520546
+    ],
+    "low/false_per_100_cells_week": [
+     0.8981960894386776,
+     1.5293416114209548
+    ],
+    "low/precision": [
+     0.457286432160804,
+     0.5822784810126582
+    ]
+   }
+  },
+  "t_noise": {
+   "what": "Student-t hourly noise only",
+   "values": {
+    "healthy/false_per_100_cells_week": 1.4794520547945205,
+    "healthy/false_per_100_cells_week_nr": 2.0616438356164384,
+    "low/false_per_100_cells_week": 1.4456285276042868,
+    "low/precision": 0.4690721649484536
+   },
+   "intervals": {
+    "healthy/false_per_100_cells_week": [
+     1.1643835616438356,
+     1.821917808219178
+    ],
+    "healthy/false_per_100_cells_week_nr": [
+     1.5342465753424657,
+     2.684931506849315
+    ],
+    "low/false_per_100_cells_week": [
+     1.1368990926863503,
+     1.781866650631871
+    ],
+    "low/precision": [
+     0.4205607476635514,
+     0.5235294117647059
+    ]
+   }
+  },
+  "ar1": {
+   "what": "AR(1) load and UL noise floor only (Gaussian innovations)",
+   "values": {
+    "healthy/false_per_100_cells_week": 4.410958904109589,
+    "healthy/false_per_100_cells_week_nr": 5.13013698630137,
+    "low/false_per_100_cells_week": 4.393026496506231,
+    "low/precision": 0.229064039408867
+   },
+   "intervals": {
+    "healthy/false_per_100_cells_week": [
+     3.9452054794520546,
+     4.904109589041096
+    ],
+    "healthy/false_per_100_cells_week_nr": [
+     4.171232876712328,
+     6.089041095890411
+    ],
+    "low/false_per_100_cells_week": [
+     3.898842468532274,
+     4.912132968432028
+    ],
+    "low/precision": [
+     0.212253829321663,
+     0.24934383202099739
+    ]
+   }
+  },
+  "day_factor": {
+   "what": "6% shared day-to-day load factor only",
+   "values": {
+    "healthy/false_per_100_cells_week": 1.1369863013698631,
+    "healthy/false_per_100_cells_week_nr": 1.726027397260274,
+    "low/false_per_100_cells_week": 1.1368535022907498,
+    "low/precision": 0.5263157894736842
+   },
+   "intervals": {
+    "healthy/false_per_100_cells_week": [
+     0.9315068493150684,
+     1.36986301369863
+    ],
+    "healthy/false_per_100_cells_week_nr": [
+     1.1986301369863013,
+     2.3013698630136985
+    ],
+    "low/false_per_100_cells_week": [
+     0.9121252518367797,
+     1.390672660138064
+    ],
+    "low/precision": [
+     0.4797979797979798,
+     0.5769230769230769
+    ]
+   }
+  },
+  "counted": {
+   "what": "counted rates only",
+   "values": {
+    "healthy/false_per_100_cells_week": 21.08219178082192,
+    "healthy/false_per_100_cells_week_nr": 16.205479452054796,
+    "low/false_per_100_cells_week": 20.687926696006976,
+    "low/precision": 0.06767868437697659
+   },
+   "intervals": {
+    "healthy/false_per_100_cells_week": [
+     20.34246575342466,
+     21.863013698630137
+    ],
+    "healthy/false_per_100_cells_week_nr": [
+     15.150684931506849,
+     17.30821917808219
+    ],
+    "low/false_per_100_cells_week": [
+     20.002707133296234,
+     21.48075302051138
+    ],
+    "low/precision": [
+     0.060875079264426125,
+     0.07450030284675954
+    ]
+   }
+  },
+  "wider_ranges": {
+   "what": "wider event ranges only (healthy datasets have no events)",
+   "values": {
+    "low/false_per_100_cells_week": 1.2330480908772457,
+    "low/precision": 0.4942528735632184
+   },
+   "intervals": {
+    "low/false_per_100_cells_week": [
+     1.0085799334617405,
+     1.5002729134638977
+    ],
+    "low/precision": [
+     0.44385026737967914,
+     0.5483870967741935
+    ]
+   }
+  },
+  "v2": {
+   "what": "all of the above (arm B)",
+   "values": {
+    "healthy/false_per_100_cells_week": 38.465753424657535,
+    "healthy/false_per_100_cells_week_nr": 33.178082191780824,
+    "low/false_per_100_cells_week": 38.39263373867787,
+    "low/precision": 0.040280210157618214
+   },
+   "intervals": {
+    "healthy/false_per_100_cells_week": [
+     37.31506849315068,
+     39.47945205479452
+    ],
+    "healthy/false_per_100_cells_week_nr": [
+     30.82876712328767,
+     35.33561643835616
+    ],
+    "low/false_per_100_cells_week": [
+     37.21163138892644,
+     39.43128911138923
+    ],
+    "low/precision": [
+     0.03734155532716684,
+     0.04360257326661901
+    ]
+   }
+  }
+ },
+ "stress": {
+  "v1": {
+   "what": "no stress (arm A)",
+   "values": {
+    "mixed/false_per_100_cells_week": 1.2618599816128973,
+    "mixed/precision": 0.9082007343941249,
+    "mixed/detected__drift_2db": 0.9538461538461539,
+    "mixed/typed__drift_4db": 0.8367346938775511,
+    "mixed/precision_at_10": 0.985,
+    "mixed/stadium_kept_off": 0.9875,
+    "mixed/detected__step_change": 1.0,
+    "mixed/typed__step_change": 0.8,
+    "mixed/detected__coverage_hole": 1.0,
+    "mixed/typed__coverage_hole": 0.85,
+    "mixed/detected__handover_cluster": 1.0,
+    "mixed/typed__handover_cluster": 0.9625,
+    "mixed/detected__congestion": 1.0,
+    "mixed/typed__congestion": 0.9125,
+    "mixed/delay__interference_drift": 81.5,
+    "mixed/time_to_worklist__interference_drift": 102.0,
+    "mixed/delay__step_change": 22.0,
+    "mixed/time_to_worklist__step_change": 39.0,
+    "mixed/delay__coverage_hole": 13.0,
+    "mixed/time_to_worklist__coverage_hole": 28.0,
+    "mixed/delay__handover_cluster": 9.0,
+    "mixed/time_to_worklist__handover_cluster": 27.0,
+    "mixed/delay__congestion": 72.5,
+    "mixed/time_to_worklist__congestion": 75.0,
+    "mixed/holiday_share": 0.002840909090909091,
+    "mixed/detected__interference_drift": 0.825,
+    "mixed/typed__interference_drift": 0.5375,
+    "healthy/false_per_100_cells_week": 1.2054794520547945,
+    "healthy/false_per_100_cells_week_nr": 1.821917808219178
+   },
+   "intervals": {
+    "mixed/false_per_100_cells_week": [
+     0.9736561267191866,
+     1.6336743839134802
+    ],
+    "mixed/precision": [
+     0.8838862559241706,
+     0.9282178217821783
+    ],
+    "mixed/detected__drift_2db": [
+     0.8939393939393939,
+     1.0
+    ],
+    "mixed/typed__drift_4db": [
+     0.7291666666666666,
+     0.9375
+    ],
+    "mixed/precision_at_10": [
+     0.9650000000000001,
+     1.0
+    ],
+    "mixed/stadium_kept_off": [
+     0.9625,
+     1.0
+    ],
+    "mixed/detected__step_change": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__step_change": [
+     0.6875,
+     0.8875
+    ],
+    "mixed/detected__coverage_hole": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__coverage_hole": [
+     0.775,
+     0.925
+    ],
+    "mixed/detected__handover_cluster": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__handover_cluster": [
+     0.9,
+     1.0
+    ],
+    "mixed/detected__congestion": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__congestion": [
+     0.85,
+     0.975
+    ],
+    "mixed/delay__interference_drift": [
+     77.5,
+     104.0
+    ],
+    "mixed/time_to_worklist__interference_drift": [
+     82.0,
+     120.5
+    ],
+    "mixed/delay__step_change": [
+     18.5,
+     28.5
+    ],
+    "mixed/time_to_worklist__step_change": [
+     34.0,
+     46.0
+    ],
+    "mixed/delay__coverage_hole": [
+     11.0,
+     15.0
+    ],
+    "mixed/time_to_worklist__coverage_hole": [
+     27.0,
+     29.0
+    ],
+    "mixed/delay__handover_cluster": [
+     8.5,
+     11.0
+    ],
+    "mixed/time_to_worklist__handover_cluster": [
+     26.0,
+     27.0
+    ],
+    "mixed/delay__congestion": [
+     53.0,
+     75.0
+    ],
+    "mixed/time_to_worklist__congestion": [
+     60.5,
+     75.5
+    ],
+    "mixed/holiday_share": [
+     0.0,
+     0.005681818181818182
+    ],
+    "healthy/false_per_100_cells_week": [
+     1.0,
+     1.452054794520548
+    ],
+    "healthy/false_per_100_cells_week_nr": [
+     1.3424657534246576,
+     2.3972602739726026
+    ]
+   }
+  },
+  "overlap": {
+   "what": "events moved onto cells that already have one",
+   "values": {
+    "mixed/false_per_100_cells_week": 1.2620046458412788,
+    "mixed/precision": 0.8941655359565808,
+    "mixed/detected__drift_2db": 1.0,
+    "mixed/typed__drift_4db": 0.46938775510204084,
+    "mixed/precision_at_10": 0.9283333333333333,
+    "mixed/stadium_kept_off": 0.95,
+    "mixed/detected__step_change": 0.9875,
+    "mixed/typed__step_change": 0.7875,
+    "mixed/detected__coverage_hole": 1.0,
+    "mixed/typed__coverage_hole": 0.8625,
+    "mixed/detected__handover_cluster": 1.0,
+    "mixed/typed__handover_cluster": 0.175,
+    "mixed/detected__congestion": 1.0,
+    "mixed/typed__congestion": 0.6125,
+    "mixed/delay__interference_drift": 61.0,
+    "mixed/time_to_worklist__interference_drift": 70.5,
+    "mixed/delay__step_change": 22.0,
+    "mixed/time_to_worklist__step_change": 39.0,
+    "mixed/delay__coverage_hole": 13.5,
+    "mixed/time_to_worklist__coverage_hole": 28.0,
+    "mixed/delay__handover_cluster": 9.0,
+    "mixed/time_to_worklist__handover_cluster": 27.0,
+    "mixed/delay__congestion": 52.0,
+    "mixed/time_to_worklist__congestion": 64.0,
+    "mixed/holiday_share": 0.002068252326783868,
+    "mixed/detected__interference_drift": 1.0,
+    "mixed/typed__interference_drift": 0.3
+   },
+   "intervals": {
+    "mixed/false_per_100_cells_week": [
+     1.0214362644616612,
+     1.5386929208556521
+    ],
+    "mixed/precision": [
+     0.8731836195508587,
+     0.9122562674094707
+    ],
+    "mixed/detected__drift_2db": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__drift_4db": [
+     0.3333333333333333,
+     0.5925925925925926
+    ],
+    "mixed/precision_at_10": [
+     0.8283333333333334,
+     1.0
+    ],
+    "mixed/stadium_kept_off": [
+     0.8875,
+     0.9875
+    ],
+    "mixed/detected__step_change": [
+     0.9625,
+     1.0
+    ],
+    "mixed/typed__step_change": [
+     0.6875,
+     0.8875
+    ],
+    "mixed/detected__coverage_hole": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__coverage_hole": [
+     0.775,
+     0.95
+    ],
+    "mixed/detected__handover_cluster": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__handover_cluster": [
+     0.1,
+     0.275
+    ],
+    "mixed/detected__congestion": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__congestion": [
+     0.475,
+     0.7375
+    ],
+    "mixed/delay__interference_drift": [
+     58.0,
+     64.0
+    ],
+    "mixed/time_to_worklist__interference_drift": [
+     69.0,
+     75.5
+    ],
+    "mixed/delay__step_change": [
+     17.0,
+     28.0
+    ],
+    "mixed/time_to_worklist__step_change": [
+     33.5,
+     45.5
+    ],
+    "mixed/delay__coverage_hole": [
+     10.5,
+     17.0
+    ],
+    "mixed/time_to_worklist__coverage_hole": [
+     27.0,
+     29.0
+    ],
+    "mixed/delay__handover_cluster": [
+     8.5,
+     11.0
+    ],
+    "mixed/time_to_worklist__handover_cluster": [
+     26.0,
+     27.0
+    ],
+    "mixed/delay__congestion": [
+     51.0,
+     67.0
+    ],
+    "mixed/time_to_worklist__congestion": [
+     63.0,
+     69.5
+    ],
+    "mixed/holiday_share": [
+     0.0,
+     0.004149377593360996
+    ]
+   }
+  },
+  "noise_2x": {
+   "what": "hourly noise of load, RSRP, DL SINR and noise floor doubled",
+   "values": {
+    "mixed/false_per_100_cells_week": 1.0767871843096724,
+    "mixed/precision": 0.9168831168831169,
+    "mixed/detected__drift_2db": 0.8769230769230769,
+    "mixed/typed__drift_4db": 0.5918367346938775,
+    "mixed/precision_at_10": 0.9875,
+    "mixed/stadium_kept_off": 1.0,
+    "mixed/detected__step_change": 0.6875,
+    "mixed/typed__step_change": 0.275,
+    "mixed/detected__coverage_hole": 0.9,
+    "mixed/typed__coverage_hole": 0.475,
+    "mixed/detected__handover_cluster": 1.0,
+    "mixed/typed__handover_cluster": 0.9625,
+    "mixed/detected__congestion": 1.0,
+    "mixed/typed__congestion": 0.925,
+    "mixed/delay__interference_drift": 127.0,
+    "mixed/time_to_worklist__interference_drift": 147.0,
+    "mixed/delay__step_change": 68.0,
+    "mixed/time_to_worklist__step_change": 87.5,
+    "mixed/delay__coverage_hole": 41.0,
+    "mixed/time_to_worklist__coverage_hole": 55.5,
+    "mixed/delay__handover_cluster": 9.0,
+    "mixed/time_to_worklist__handover_cluster": 27.0,
+    "mixed/delay__congestion": 75.0,
+    "mixed/time_to_worklist__congestion": 75.0,
+    "mixed/holiday_share": 0.0022727272727272726,
+    "mixed/detected__interference_drift": 0.725,
+    "mixed/typed__interference_drift": 0.3625,
+    "healthy/false_per_100_cells_week": 1.0136986301369864,
+    "healthy/false_per_100_cells_week_nr": 1.678082191780822
+   },
+   "intervals": {
+    "mixed/false_per_100_cells_week": [
+     0.8564745396749236,
+     1.3132023738658296
+    ],
+    "mixed/precision": [
+     0.8990944372574385,
+     0.9339378238341969
+    ],
+    "mixed/detected__drift_2db": [
+     0.8225806451612904,
+     0.9384615384615385
+    ],
+    "mixed/typed__drift_4db": [
+     0.46938775510204084,
+     0.72
+    ],
+    "mixed/precision_at_10": [
+     0.9625,
+     1.0
+    ],
+    "mixed/stadium_kept_off": [
+     1.0,
+     1.0
+    ],
+    "mixed/detected__step_change": [
+     0.575,
+     0.8
+    ],
+    "mixed/typed__step_change": [
+     0.2,
+     0.3625
+    ],
+    "mixed/detected__coverage_hole": [
+     0.8375,
+     0.95
+    ],
+    "mixed/typed__coverage_hole": [
+     0.4125,
+     0.5375
+    ],
+    "mixed/detected__handover_cluster": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__handover_cluster": [
+     0.9,
+     1.0
+    ],
+    "mixed/detected__congestion": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__congestion": [
+     0.875,
+     0.975
+    ],
+    "mixed/delay__interference_drift": [
+     103.0,
+     147.0
+    ],
+    "mixed/time_to_worklist__interference_drift": [
+     124.0,
+     161.0
+    ],
+    "mixed/delay__step_change": [
+     55.0,
+     83.0
+    ],
+    "mixed/time_to_worklist__step_change": [
+     72.5,
+     121.0
+    ],
+    "mixed/delay__coverage_hole": [
+     35.0,
+     47.0
+    ],
+    "mixed/time_to_worklist__coverage_hole": [
+     45.0,
+     63.0
+    ],
+    "mixed/delay__handover_cluster": [
+     8.5,
+     10.5
+    ],
+    "mixed/time_to_worklist__handover_cluster": [
+     26.0,
+     27.0
+    ],
+    "mixed/delay__congestion": [
+     75.0,
+     76.0
+    ],
+    "mixed/time_to_worklist__congestion": [
+     75.0,
+     76.0
+    ],
+    "mixed/holiday_share": [
+     0.0,
+     0.005113636363636364
+    ],
+    "healthy/false_per_100_cells_week": [
+     0.821917808219178,
+     1.273972602739726
+    ],
+    "healthy/false_per_100_cells_week_nr": [
+     1.1986301369863013,
+     2.1575342465753424
+    ]
+   }
+  },
+  "missing_5pct": {
+   "what": "5% of hours missing instead of 0.5%",
+   "values": {
+    "mixed/false_per_100_cells_week": 1.2282103821032202,
+    "mixed/precision": 0.9102091020910209,
+    "mixed/detected__drift_2db": 0.9538461538461539,
+    "mixed/typed__drift_4db": 0.8367346938775511,
+    "mixed/precision_at_10": 0.9769444444444444,
+    "mixed/stadium_kept_off": 0.9875,
+    "mixed/detected__step_change": 0.975,
+    "mixed/typed__step_change": 0.725,
+    "mixed/detected__coverage_hole": 1.0,
+    "mixed/typed__coverage_hole": 0.85,
+    "mixed/detected__handover_cluster": 1.0,
+    "mixed/typed__handover_cluster": 0.975,
+    "mixed/detected__congestion": 1.0,
+    "mixed/typed__congestion": 0.9,
+    "mixed/delay__interference_drift": 82.0,
+    "mixed/time_to_worklist__interference_drift": 102.0,
+    "mixed/delay__step_change": 28.0,
+    "mixed/time_to_worklist__step_change": 44.0,
+    "mixed/delay__coverage_hole": 17.0,
+    "mixed/time_to_worklist__coverage_hole": 28.0,
+    "mixed/delay__handover_cluster": 9.0,
+    "mixed/time_to_worklist__handover_cluster": 26.0,
+    "mixed/delay__congestion": 69.5,
+    "mixed/time_to_worklist__congestion": 72.5,
+    "mixed/holiday_share": 0.0017045454545454545,
+    "mixed/detected__interference_drift": 0.825,
+    "mixed/typed__interference_drift": 0.55,
+    "healthy/false_per_100_cells_week": 1.36986301369863,
+    "healthy/false_per_100_cells_week_nr": 1.965753424657534
+   },
+   "intervals": {
+    "mixed/false_per_100_cells_week": [
+     0.9752640839784048,
+     1.4959779085124263
+    ],
+    "mixed/precision": [
+     0.8924731182795699,
+     0.9275184275184275
+    ],
+    "mixed/detected__drift_2db": [
+     0.9076923076923077,
+     0.9863013698630136
+    ],
+    "mixed/typed__drift_4db": [
+     0.723404255319149,
+     0.9433962264150944
+    ],
+    "mixed/precision_at_10": [
+     0.951388888888889,
+     1.0
+    ],
+    "mixed/stadium_kept_off": [
+     0.9625,
+     1.0
+    ],
+    "mixed/detected__step_change": [
+     0.95,
+     1.0
+    ],
+    "mixed/typed__step_change": [
+     0.625,
+     0.8
+    ],
+    "mixed/detected__coverage_hole": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__coverage_hole": [
+     0.7875,
+     0.9
+    ],
+    "mixed/detected__handover_cluster": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__handover_cluster": [
+     0.925,
+     1.0
+    ],
+    "mixed/detected__congestion": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__congestion": [
+     0.825,
+     0.975
+    ],
+    "mixed/delay__interference_drift": [
+     79.0,
+     103.0
+    ],
+    "mixed/time_to_worklist__interference_drift": [
+     91.0,
+     119.0
+    ],
+    "mixed/delay__step_change": [
+     25.0,
+     32.0
+    ],
+    "mixed/time_to_worklist__step_change": [
+     39.0,
+     48.5
+    ],
+    "mixed/delay__coverage_hole": [
+     15.0,
+     20.0
+    ],
+    "mixed/time_to_worklist__coverage_hole": [
+     27.0,
+     29.0
+    ],
+    "mixed/delay__handover_cluster": [
+     8.5,
+     11.0
+    ],
+    "mixed/time_to_worklist__handover_cluster": [
+     26.0,
+     27.0
+    ],
+    "mixed/delay__congestion": [
+     53.0,
+     75.0
+    ],
+    "mixed/time_to_worklist__congestion": [
+     69.5,
+     75.5
+    ],
+    "mixed/holiday_share": [
+     0.0,
+     0.003977272727272727
+    ],
+    "healthy/false_per_100_cells_week": [
+     1.0547945205479452,
+     1.6986301369863013
+    ],
+    "healthy/false_per_100_cells_week_nr": [
+     1.3904109589041096,
+     2.589041095890411
+    ]
+   }
+  },
+  "warmup_14d": {
+   "what": "first 7 days withheld: 14 days of history at the same window ends",
+   "values": {
+    "mixed/false_per_100_cells_week": 1.3291591806322518,
+    "mixed/precision": 0.9031862745098039,
+    "mixed/detected__drift_2db": 0.9384615384615385,
+    "mixed/typed__drift_4db": 0.8367346938775511,
+    "mixed/precision_at_10": 0.99,
+    "mixed/stadium_kept_off": 0.9875,
+    "mixed/detected__step_change": 0.9875,
+    "mixed/typed__step_change": 0.7125,
+    "mixed/detected__coverage_hole": 0.9875,
+    "mixed/typed__coverage_hole": 0.8,
+    "mixed/detected__handover_cluster": 1.0,
+    "mixed/typed__handover_cluster": 0.9625,
+    "mixed/detected__congestion": 1.0,
+    "mixed/typed__congestion": 0.8875,
+    "mixed/delay__interference_drift": 83.0,
+    "mixed/time_to_worklist__interference_drift": 103.0,
+    "mixed/delay__step_change": 21.0,
+    "mixed/time_to_worklist__step_change": 38.5,
+    "mixed/delay__coverage_hole": 13.0,
+    "mixed/time_to_worklist__coverage_hole": 27.0,
+    "mixed/delay__handover_cluster": 9.0,
+    "mixed/time_to_worklist__handover_cluster": 27.0,
+    "mixed/delay__congestion": 75.0,
+    "mixed/time_to_worklist__congestion": 75.0,
+    "mixed/holiday_share": 0.0017045454545454545,
+    "mixed/detected__interference_drift": 0.8125,
+    "mixed/typed__interference_drift": 0.525,
+    "healthy/false_per_100_cells_week": 1.3424657534246576,
+    "healthy/false_per_100_cells_week_nr": 1.917808219178082
+   },
+   "intervals": {
+    "mixed/false_per_100_cells_week": [
+     1.0429370452920643,
+     1.650595814560613
+    ],
+    "mixed/precision": [
+     0.8819277108433735,
+     0.9226932668329177
+    ],
+    "mixed/detected__drift_2db": [
+     0.8787878787878788,
+     0.9855072463768116
+    ],
+    "mixed/typed__drift_4db": [
+     0.7391304347826086,
+     0.9375
+    ],
+    "mixed/precision_at_10": [
+     0.97,
+     1.0
+    ],
+    "mixed/stadium_kept_off": [
+     0.9625,
+     1.0
+    ],
+    "mixed/detected__step_change": [
+     0.9625,
+     1.0
+    ],
+    "mixed/typed__step_change": [
+     0.6,
+     0.8125
+    ],
+    "mixed/detected__coverage_hole": [
+     0.9625,
+     1.0
+    ],
+    "mixed/typed__coverage_hole": [
+     0.725,
+     0.875
+    ],
+    "mixed/detected__handover_cluster": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__handover_cluster": [
+     0.9,
+     1.0
+    ],
+    "mixed/detected__congestion": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__congestion": [
+     0.8125,
+     0.9625
+    ],
+    "mixed/delay__interference_drift": [
+     79.0,
+     105.0
+    ],
+    "mixed/time_to_worklist__interference_drift": [
+     89.0,
+     130.0
+    ],
+    "mixed/delay__step_change": [
+     17.0,
+     29.0
+    ],
+    "mixed/time_to_worklist__step_change": [
+     33.0,
+     47.0
+    ],
+    "mixed/delay__coverage_hole": [
+     11.0,
+     15.0
+    ],
+    "mixed/time_to_worklist__coverage_hole": [
+     27.0,
+     28.5
+    ],
+    "mixed/delay__handover_cluster": [
+     8.5,
+     11.0
+    ],
+    "mixed/time_to_worklist__handover_cluster": [
+     26.0,
+     27.0
+    ],
+    "mixed/delay__congestion": [
+     53.0,
+     75.0
+    ],
+    "mixed/time_to_worklist__congestion": [
+     70.0,
+     76.0
+    ],
+    "mixed/holiday_share": [
+     0.0005681818181818182,
+     0.003409090909090909
+    ],
+    "healthy/false_per_100_cells_week": [
+     1.0273972602739727,
+     1.6575342465753424
+    ],
+    "healthy/false_per_100_cells_week_nr": [
+     1.2465753424657533,
+     2.636986301369863
+    ]
+   }
+  },
+  "no_common_mode": {
+   "what": "ablation: without common-mode removal",
+   "values": {
+    "mixed/false_per_100_cells_week": 1.144086383329027,
+    "mixed/precision": 0.9164619164619164,
+    "mixed/detected__drift_2db": 1.0,
+    "mixed/typed__drift_4db": 0.8571428571428571,
+    "mixed/precision_at_10": 0.99,
+    "mixed/stadium_kept_off": 1.0,
+    "mixed/detected__step_change": 0.9875,
+    "mixed/typed__step_change": 0.8625,
+    "mixed/detected__coverage_hole": 1.0,
+    "mixed/typed__coverage_hole": 0.8625,
+    "mixed/detected__handover_cluster": 1.0,
+    "mixed/typed__handover_cluster": 0.8,
+    "mixed/detected__congestion": 0.975,
+    "mixed/typed__congestion": 0.9125,
+    "mixed/delay__interference_drift": 80.0,
+    "mixed/time_to_worklist__interference_drift": 97.5,
+    "mixed/delay__step_change": 21.0,
+    "mixed/time_to_worklist__step_change": 34.5,
+    "mixed/delay__coverage_hole": 12.0,
+    "mixed/time_to_worklist__coverage_hole": 27.0,
+    "mixed/delay__handover_cluster": 9.0,
+    "mixed/time_to_worklist__handover_cluster": 27.0,
+    "mixed/delay__congestion": 75.0,
+    "mixed/time_to_worklist__congestion": 75.0,
+    "mixed/holiday_share": 0.0017045454545454545,
+    "mixed/detected__interference_drift": 0.8625,
+    "mixed/typed__interference_drift": 0.5625,
+    "healthy/false_per_100_cells_week": 1.2602739726027397,
+    "healthy/false_per_100_cells_week_nr": 1.726027397260274
+   },
+   "intervals": {
+    "mixed/false_per_100_cells_week": [
+     0.9067683782519521,
+     1.3976593415845753
+    ],
+    "mixed/precision": [
+     0.9007177033492823,
+     0.9321608040201005
+    ],
+    "mixed/detected__drift_2db": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__drift_4db": [
+     0.7291666666666666,
+     0.9607843137254902
+    ],
+    "mixed/precision_at_10": [
+     0.97,
+     1.0
+    ],
+    "mixed/stadium_kept_off": [
+     1.0,
+     1.0
+    ],
+    "mixed/detected__step_change": [
+     0.9625,
+     1.0
+    ],
+    "mixed/typed__step_change": [
+     0.775,
+     0.9375
+    ],
+    "mixed/detected__coverage_hole": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__coverage_hole": [
+     0.8125,
+     0.9125
+    ],
+    "mixed/detected__handover_cluster": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__handover_cluster": [
+     0.6875,
+     0.9
+    ],
+    "mixed/detected__congestion": [
+     0.9375,
+     1.0
+    ],
+    "mixed/typed__congestion": [
+     0.85,
+     0.975
+    ],
+    "mixed/delay__interference_drift": [
+     67.5,
+     93.0
+    ],
+    "mixed/time_to_worklist__interference_drift": [
+     81.0,
+     103.0
+    ],
+    "mixed/delay__step_change": [
+     17.0,
+     25.5
+    ],
+    "mixed/time_to_worklist__step_change": [
+     31.0,
+     39.0
+    ],
+    "mixed/delay__coverage_hole": [
+     11.0,
+     15.0
+    ],
+    "mixed/time_to_worklist__coverage_hole": [
+     27.0,
+     28.0
+    ],
+    "mixed/delay__handover_cluster": [
+     8.5,
+     11.0
+    ],
+    "mixed/time_to_worklist__handover_cluster": [
+     26.0,
+     27.0
+    ],
+    "mixed/delay__congestion": [
+     53.0,
+     76.0
+    ],
+    "mixed/time_to_worklist__congestion": [
+     63.5,
+     76.0
+    ],
+    "mixed/holiday_share": [
+     0.0005681818181818182,
+     0.003409090909090909
+    ],
+    "healthy/false_per_100_cells_week": [
+     1.0684931506849316,
+     1.452054794520548
+    ],
+    "healthy/false_per_100_cells_week_nr": [
+     1.1506849315068493,
+     2.3493150684931505
+    ]
+   }
+  },
+  "no_part_of_day": {
+   "what": "ablation: part-of-day features blank",
+   "values": {
+    "mixed/false_per_100_cells_week": 0.8580647874967702,
+    "mixed/precision": 0.9311740890688259,
+    "mixed/detected__drift_2db": 0.6153846153846154,
+    "mixed/typed__drift_4db": 0.0,
+    "mixed/precision_at_10": 0.9949999999999999,
+    "mixed/stadium_kept_off": 0.9875,
+    "mixed/detected__step_change": 1.0,
+    "mixed/typed__step_change": 0.8,
+    "mixed/detected__coverage_hole": 1.0,
+    "mixed/typed__coverage_hole": 0.85,
+    "mixed/detected__handover_cluster": 1.0,
+    "mixed/typed__handover_cluster": 0.975,
+    "mixed/detected__congestion": 0.9875,
+    "mixed/typed__congestion": 0.0,
+    "mixed/delay__interference_drift": 228.5,
+    "mixed/time_to_worklist__interference_drift": Infinity,
+    "mixed/delay__step_change": 22.0,
+    "mixed/time_to_worklist__step_change": 39.0,
+    "mixed/delay__coverage_hole": 13.0,
+    "mixed/time_to_worklist__coverage_hole": 28.0,
+    "mixed/delay__handover_cluster": 9.0,
+    "mixed/time_to_worklist__handover_cluster": 27.0,
+    "mixed/delay__congestion": 76.0,
+    "mixed/time_to_worklist__congestion": 76.5,
+    "mixed/holiday_share": 0.0011363636363636363,
+    "mixed/detected__interference_drift": 0.5,
+    "mixed/typed__interference_drift": 0.0,
+    "healthy/false_per_100_cells_week": 0.8356164383561644,
+    "healthy/false_per_100_cells_week_nr": 1.3424657534246576
+   },
+   "intervals": {
+    "mixed/false_per_100_cells_week": [
+     0.6716802801866312,
+     1.128482143394229
+    ],
+    "mixed/precision": [
+     0.910904255319149,
+     0.94579945799458
+    ],
+    "mixed/detected__drift_2db": [
+     0.5238095238095238,
+     0.7164179104477612
+    ],
+    "mixed/typed__drift_4db": [
+     0.0,
+     0.0
+    ],
+    "mixed/precision_at_10": [
+     0.985,
+     1.0
+    ],
+    "mixed/stadium_kept_off": [
+     0.9625,
+     1.0
+    ],
+    "mixed/detected__step_change": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__step_change": [
+     0.6875,
+     0.8875
+    ],
+    "mixed/detected__coverage_hole": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__coverage_hole": [
+     0.775,
+     0.925
+    ],
+    "mixed/detected__handover_cluster": [
+     1.0,
+     1.0
+    ],
+    "mixed/typed__handover_cluster": [
+     0.925,
+     1.0
+    ],
+    "mixed/detected__congestion": [
+     0.9625,
+     1.0
+    ],
+    "mixed/typed__congestion": [
+     0.0,
+     0.0
+    ],
+    "mixed/delay__interference_drift": [
+     127.5,
+     Infinity
+    ],
+    "mixed/time_to_worklist__interference_drift": [
+     145.5,
+     Infinity
+    ],
+    "mixed/delay__step_change": [
+     18.5,
+     28.5
+    ],
+    "mixed/time_to_worklist__step_change": [
+     34.0,
+     44.5
+    ],
+    "mixed/delay__coverage_hole": [
+     11.0,
+     15.0
+    ],
+    "mixed/time_to_worklist__coverage_hole": [
+     27.0,
+     29.0
+    ],
+    "mixed/delay__handover_cluster": [
+     8.5,
+     11.0
+    ],
+    "mixed/time_to_worklist__handover_cluster": [
+     26.0,
+     27.0
+    ],
+    "mixed/delay__congestion": [
+     75.0,
+     76.0
+    ],
+    "mixed/time_to_worklist__congestion": [
+     76.0,
+     90.5
+    ],
+    "mixed/holiday_share": [
+     0.0,
+     0.002840909090909091
+    ],
+    "healthy/false_per_100_cells_week": [
+     0.6301369863013698,
+     1.0684931506849316
+    ],
+    "healthy/false_per_100_cells_week_nr": [
+     0.910958904109589,
+     1.917808219178082
+    ]
+   }
+  }
+ },
+ "inland_duct": {
+  "events": 80,
+  "detected": 80,
+  "typed": 78,
+  "false_per_100_cells_week": 1.1891022278179975
+ }
+}
