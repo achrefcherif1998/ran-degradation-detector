@@ -34,6 +34,7 @@ from ran_sim.scenarios import ScenarioFile
 from ran_sim.seeds import M8_ENV, M8_SEEDS
 
 from . import detection, m7, m8_tune, publish
+from .detection_m5b import MARKS
 from .feature_dataset import build_inputs
 
 LOG = logging.getLogger(__name__)
@@ -310,7 +311,7 @@ def a2_check(
         elif old["interval"] is None:
             why = None if got["passes"] else "has no interval and misses"
         else:
-            at_least = detection_marks()[metric].at_least
+            at_least = MARKS[metric].at_least
             low, high = (float(x) for x in old["interval"])
             value = float(got["value"])
             if low == high:
@@ -320,12 +321,6 @@ def a2_check(
         if why:
             failures.append({"metric": metric, "why": why, "value": got["value"], "committed": old["interval"]})
     return {"passes": not failures, "failures": failures}
-
-
-def detection_marks() -> Mapping[str, Any]:
-    from .detection_m5b import MARKS
-
-    return MARKS
 
 
 def _nearest_rank(values: pd.Series, q: float) -> float:
