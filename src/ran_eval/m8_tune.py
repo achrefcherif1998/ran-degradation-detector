@@ -1,7 +1,7 @@
 """Milestone 8 tuning measurements on seeds 1-10 (docs/M8_PLAN.md). In-sample: not a validation.
 
     python -m ran_eval.m8_tune build [--workers 8]   # feature tables into results/m8/tune
-    python -m ran_eval.m8_tune report                # docs/m8/tune.json
+    python -m ran_eval.m8_tune report [--workers 8]  # docs/m8/tune.json
 
 Each configuration is a set of feature tables: `v2` (guard off), `v3` (guard on), and three
 diagnostic ones with the guard on for one group of KPIs only. Rows of `rules_v2` and `rules_v3`
@@ -39,6 +39,15 @@ GROUPS = {
 }
 CACHE = Path("results/m8/tune")
 OUT = Path("docs/m8/tune.json")
+EVENT_FAMILIES = ("m4_mixed", "m5b_nr")
+# Threshold changes tried against the events the guard loses. None is in config/rules_v3.yaml.
+VARIANTS: Dict[str, Dict[str, float]] = {
+    "alert 0.10": {"alert": 0.10},
+    "alert 0.08": {"alert": 0.08},
+    "watch 3": {"windows": 3},
+    "watch 2": {"windows": 2},
+    "alert 0.10, watch 2": {"alert": 0.10, "windows": 2},
+}
 
 
 def spec_for(arm: str, family: str, seed: int) -> ScenarioFile:
@@ -154,6 +163,72 @@ def failures_needed(attempts: int, p0: float, score: float = 3.0) -> int:
     return int(np.argmax(z >= score))
 
 
+def variant(rules: RulesConfig, alert: float | None = None, windows: float | None = None) -> RulesConfig:
+    """The rules with another alert threshold or watch wait, and nothing else changed."""
+    update: Dict[str, Any] = {}
+    if alert is not None:
+        update["alert"] = rules.alert.model_copy(update={"threshold": alert})
+    if windows is not None:
+        assert rules.watch is not None
+        update["watch"] = rules.watch.model_copy(update={"windows": int(windows)})
+    return rules.model_copy(update=update)
+
+
+def event_shares(scored: pd.DataFrame, healthy: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
+    """Per event, the share of its cells' windows on the worklist, with the event and without it.
+
+    `healthy` is the same cells and hours of the healthy dataset of that seed, so
+    `listed_healthy` is what the same rules show there by chance.
+    """
+    out = []
+    for e in events.to_dict("records"):
+        shares: Dict[str, float] = {}
+        for suffix, frame in (("", scored), ("_healthy", healthy)):
+            own = frame[(frame["seed"] == e["seed"]) & frame["cell_name"].isin(list(e["cell_names"]))]
+            active = own[(own["window_end"] > e["start"]) & (own["window_end"] <= e["end"])]
+            shares[f"listed{suffix}"] = float(detection.on_worklist(active).mean())
+            shares[f"alerting{suffix}"] = float((active["alert"] & ~active["hidden"]).mean())
+        out.append({"seed": e["seed"], "scenario_id": e["scenario_id"], "scenario_type": e["scenario_type"],
+                    "severity": e["severity"], **shares})
+    return pd.DataFrame(out)
+
+
+def events_of(family: str, truth: pd.DataFrame) -> pd.DataFrame:
+    """The events the marks count: fault types only, and in the NR family the 5G targets."""
+    events = truth[truth["scenario_type"].isin(detection.TYPES)]
+    if family == "m5b_nr":
+        events = events[events["cell_names"].map(lambda names: names[0].startswith("5G_"))]
+    return events
+
+
+def alarm_paths(rows: pd.DataFrame, rules: RulesConfig) -> Dict[str, Any]:
+    """How the first windows of false episodes were raised.
+
+    `rows` holds features and scores of one window per episode. An alert is the largest magnitude
+    ramp times the largest persistence ramp; it reaches the worklist because a type explains it,
+    because the several-KPIs fast path skips the wait, or because it lasted the watch windows.
+    """
+    watch = rules.watch
+    assert watch is not None
+    if not len(rows):
+        return {"by_primary_kpi": {}, "by_magnitude": {}, "listed_by": {}}
+    strength = np.stack([m.strength(rows) for m in rules.magnitude])
+    largest = (strength >= strength.max(axis=0)) & (strength > 0)
+    names = ["+".join([m.feature] if isinstance(m.feature, str) else m.feature) for m in rules.magnitude]
+    explained = rows[list(detection.SCORE_COLUMNS)].max(axis=1).to_numpy() >= watch.explained
+    fast = np.max([r.strength(rows) for r in watch.fast], axis=0) >= 1
+    listed = np.where(
+        rows["status"].to_numpy() != "typed", "cause pending",
+        np.where(explained, "explained", np.where(fast, "fast", "waited")),
+    )
+    counts = pd.Series(listed).value_counts()
+    return {
+        "by_primary_kpi": {str(k): int(v) for k, v in rows["primary_kpi"].value_counts().items()},
+        "by_magnitude": {n: int(c) for n, c in zip(names, largest.sum(axis=1), strict=True) if c},
+        "listed_by": {str(k): int(v) for k, v in counts.items()},
+    }
+
+
 def false_alarms(table: pd.DataFrame, truth: pd.DataFrame, rules: RulesConfig) -> Dict[str, Any]:
     """The false worklist episodes of one family, and what their first window looked like."""
     scored = score_table(table, rules)
@@ -161,14 +236,15 @@ def false_alarms(table: pd.DataFrame, truth: pd.DataFrame, rules: RulesConfig) -
     false = listed[listed["kind"] == "false"]
     classes = detection.window_classes(scored, truth)
     weeks = int((classes == "false").sum()) / detection.WINDOWS_PER_WEEK
-    first = false.merge(scored, left_on=["seed", "cell_name", "first"], right_on=["seed", "cell_name", "window_end"])
-    top = first[detection.SCORE_COLUMNS].idxmax(axis=1).str.removeprefix("score__") if len(first) else []
-    multi = (first[["multi3_5s_h", "multi2_5s_h"]].fillna(0) >= [3, 6]).any(axis=1) if len(first) else []
+    keys = ["seed", "cell_name", "window_end"]
+    windows = table.merge(scored.drop(columns="tech"), on=keys, validate="one_to_one")
+    first = false.rename(columns={"first": "window_end"})[keys].merge(windows, on=keys, validate="one_to_one")
+    top = first[list(detection.SCORE_COLUMNS)].idxmax(axis=1).str.removeprefix("score__") if len(first) else []
     return {
         "episodes": len(false), "per_100_cells_week": round(100 * len(false) / weeks, 3) if weeks else None,
         "true_episodes": int((listed["kind"] == "true").sum()),
         "by_top_type": {str(k): int(v) for k, v in pd.Series(top, dtype=object).value_counts().items()},
-        "met_the_fast_path": int(np.sum(multi)),
+        **alarm_paths(first, rules),
     }
 
 
@@ -185,10 +261,7 @@ def measure(config: str, arm: str, rules: RulesConfig) -> Dict[str, Any]:
         if family != "m5b_nr":
             alarms[part] = false_alarms(table, truth, rules)
         if len(truth):
-            events = truth[truth["scenario_type"].isin(detection.TYPES)]
-            if family == "m5b_nr":
-                events = events[events["cell_names"].map(lambda names: names[0].startswith("5G_"))]
-            outcomes[part] = detection.event_outcomes(score_table(table, rules), events)
+            outcomes[part] = detection.event_outcomes(score_table(table, rules), events_of(family, truth))
     marks = marks_m5b.check_marks(values)
     return {"values": values, "marks": marks, "false_alarms": alarms, "outcomes": outcomes}
 
@@ -227,13 +300,86 @@ def _volume_bands(before: pd.DataFrame, after: pd.DataFrame, arm: str) -> Dict[s
     return out
 
 
-def report(out: Path = OUT) -> Dict[str, Any]:
+def signal(arm: str, v2: RulesConfig, v3: RulesConfig) -> Dict[str, Any]:
+    """Worklist shares of events against their healthy twins, and the events the guard loses."""
+    out: Dict[str, Any] = {}
+    for family in EVENT_FAMILIES:
+        events = events_of(family, load("v2", arm, family)[1])
+        shares = {}
+        for config, rules in (("v2", v2), ("v3", v3)):
+            own = score_table(load(config, arm, family)[0], rules)
+            healthy = score_table(load(config, arm, "m5_healthy")[0], rules)
+            shares[config] = event_shares(own, healthy, events)
+        before, after = shares["v2"], shares["v3"]
+        lost = (before["listed"] > 0) & (after["listed"] == 0)
+        rows = before[lost].assign(alerting_v3=after.loc[lost, "alerting"])
+        columns = ["seed", "scenario_id", "scenario_type", "severity", "listed", "listed_healthy", "alerting_v3"]
+        out[m7.FAMILIES[family]] = {
+            "events": len(events),
+            "all_events": {f"{name}_{config}": round(float(frame[name].mean()), 4)
+                           for config, frame in shares.items() for name in ("listed", "listed_healthy")},
+            "lost": [{str(k): v for k, v in r.items()} for r in rows[columns].round(4).to_dict("records")],
+        }
+    return out
+
+
+def handover_delays(outcomes: pd.DataFrame, arm: str) -> Dict[str, Any]:
+    """Delay of the handover clusters (the counted-rate failure bursts), by thirds of target traffic."""
+    truth = load("v2", arm, "m4_mixed")[1]
+    users = {s: pd.read_pickle(_folder(CACHE, arm, "m4_mixed", s) / "users.pkl") for s in SEEDS}
+    events = truth[truth["scenario_type"] == "handover_cluster"]
+    traffic = pd.Series({(e["seed"], e["scenario_id"]): users[e["seed"]].reindex(list(e["cell_names"])).mean()
+                         for e in events.to_dict("records")})
+    band = pd.qcut(traffic, 3, labels=["low", "middle", "high"])
+    own = outcomes[outcomes["scenario_type"] == "handover_cluster"].set_index(["seed", "scenario_id"])
+
+    def quantiles(rows: pd.DataFrame) -> Dict[str, Any]:
+        return {f"{column}_{name}": float(rows[column].quantile(q, interpolation="nearest"))
+                for column in ("delay_h", "time_to_typed_h") for name, q in (("median", 0.5), ("p90", 0.9))}
+
+    return {"all": {"events": len(own), "never_alerted": int(np.isinf(own["delay_h"]).sum()), **quantiles(own)},
+            **{name: {"users_median": round(float(traffic[band == name].median()), 1),
+                      **quantiles(own.loc[band[band == name].index])} for name in ("low", "middle", "high")}}
+
+
+def measure_variant(name: str, arm: str) -> Tuple[str, str, Dict[str, Any]]:
+    """One threshold variant of rules_v3 on one arm, against rules_v2 and rules_v3 on the same data."""
+    v2 = load_rules("config/rules_v2.yaml", static_features=False)
+    v3 = load_rules("config/rules_v3.yaml", static_features=False)
+    change = VARIANTS[name]
+    rules = variant(v3, alert=change.get("alert"), windows=change.get("windows"))
+    one = measure("v3", arm, rules)
+    if arm == "a":
+        changed = 0
+        for family in FAMILIES:
+            table = load("v2", arm, family)[0]
+            before, after = score_table(table, v2), score_table(load("v3", arm, family)[0], rules)
+            changed += int(((before["status"] != after["status"]) | (before["alert"] != after["alert"])).sum())
+        extra: Dict[str, Any] = {"rows_that_differ_from_rules_v2": changed}
+    else:
+        references = {"v2": measure("v2", arm, v2), "v3": measure("v3", arm, v3)}
+        extra = {}
+        for label, reference in references.items():
+            for part in ("mixed", "nr"):
+                pairs = paired_events(reference["outcomes"][part], one["outcomes"][part])
+                extra[f"lost_vs_rules_{label}_{part}"] = len(pairs["lost"])
+                extra[f"gained_vs_rules_{label}_{part}"] = len(pairs["gained"])
+        extra["handover_delay"] = handover_delays(one["outcomes"]["mixed"], arm)
+    values = one["values"]
+    kept = ("healthy/false_per_100_cells_week", "low/precision", "mixed/precision", "mixed/false_per_100_cells_week")
+    detected = {part: int(frame["detected"].sum()) for part, frame in one["outcomes"].items()}
+    return name, arm, {**_summary(one), "values": {k: round(float(values[k]), 4) for k in kept},
+                       "events_detected": detected, **extra}
+
+
+def report(out: Path = OUT, workers: int = 8) -> Dict[str, Any]:
     v2 = load_rules("config/rules_v2.yaml", static_features=False)
     v3 = load_rules("config/rules_v3.yaml", static_features=False)
     result: Dict[str, Any] = {
         "seeds": list(SEEDS), "in_sample": True,
         "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         "configurations": {}, "paired_events": {}, "events_by_volume": {},
+        "event_signal": {}, "handover_delay": {}, "threshold_variants": {},
     }
     identical = []
     for family in FAMILIES:
@@ -246,6 +392,7 @@ def report(out: Path = OUT) -> Dict[str, Any]:
         measured = {"rules_v2": measure("v2", arm, v2), "rules_v3": measure("v3", arm, v3)}
         for name, one in measured.items():
             result["configurations"][f"{arm}/{name}"] = _summary(one)
+            result["handover_delay"][f"{arm}/{name}"] = handover_delays(one["outcomes"]["mixed"], arm)
         if arm == "a":
             continue
         for name, rules, config in (("rules_v2, no fast path", v2, "v2"), ("rules_v3, no fast path", v3, "v3")):
@@ -258,6 +405,7 @@ def report(out: Path = OUT) -> Dict[str, Any]:
             result["configurations"][f"{arm}/{config}"] = {
                 "false_alarms": {m7.FAMILIES[f]: false_alarms(*load(config, arm, f), v3) for f in ABLATED}
             }
+        result["event_signal"][arm] = signal(arm, v2, v3)
         result["paired_events"][arm] = {
             part: paired_events(measured["rules_v2"]["outcomes"][part], measured["rules_v3"]["outcomes"][part])
             for part in ("mixed", "nr")
@@ -265,6 +413,11 @@ def report(out: Path = OUT) -> Dict[str, Any]:
         result["events_by_volume"][arm] = _volume_bands(
             measured["rules_v2"]["outcomes"]["mixed"], measured["rules_v3"]["outcomes"]["mixed"], arm
         )
+    for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ[name] = "1"
+    with ProcessPoolExecutor(workers) as pool:
+        for name, arm, one in pool.map(measure_variant, *zip(*[(n, a) for n in VARIANTS for a in ARMS], strict=True)):
+            result["threshold_variants"].setdefault(name, {"change": VARIANTS[name]})[arm] = one
     result["failures_needed_to_reach_3"] = {
         f"p0={p0}": {f"n={n}": failures_needed(n, p0) for n in (1, 10, 100, 1000, 5000)}
         for p0 in (0.0005, 0.003, 0.01, 0.03)
@@ -282,7 +435,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.command == "build":
         build(args.workers)
     else:
-        report()
+        report(workers=args.workers)
 
 
 if __name__ == "__main__":
