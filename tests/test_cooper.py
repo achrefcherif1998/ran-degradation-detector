@@ -139,6 +139,14 @@ def test_results_are_aggregates_by_group_for_both_rule_sets(result: Dict[str, An
     assert set(result["offsets"]) == {"0", "2"} and "windows_with_unavailability" in result["unavailability"]
 
 
+def test_alerts_and_worklist_rows_are_also_per_100_cells_per_week(result: Dict[str, Any]) -> None:
+    for name in ("rules_v2", "rules_v3"):
+        for block in result["groups"][name].values():
+            weeks = 2 * result["window_ends"] / 28  # two cells a group, 28 window ends a week
+            for count, rate in (("alert_windows", "alerts"), ("worklist_rows", "worklist_rows")):
+                assert block[f"{rate}_per_100_cells_week"] == pytest.approx(100 * block[count] / weeks, abs=1e-3)
+
+
 def test_the_result_holds_no_hourly_value(result: Dict[str, Any], data: Path) -> None:
     def leaves(value: Any) -> int:
         if isinstance(value, dict):

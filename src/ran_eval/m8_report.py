@@ -218,6 +218,47 @@ def _alarms_section(data: Mapping[str, Any]) -> List[str]:
         ["Arm", "Rules", "Family", "Episodes", "Per 100 cells per week", "Flagged KPI", "Listed by"], rows)
 
 
+def _other_section(data: Mapping[str, Any]) -> List[str]:
+    """The rest of section 5: confusion matrices, unmatched rows and held back false episodes."""
+    keys = [(arm, rules) for arm in ARMS for rules in RULES]
+    head = [f"{NAMES[arm]} {rules}" for arm, rules in keys]
+    lines = ["## Confusion matrices", "",
+             "Mixed family: share of each injected type's events whose score for a type reaches 0.5 on the "
+             "worklist. A row can add to more than 1.", ""]
+    for arm, rules in keys:
+        matrix = data["arms"][arm][rules].get("details", {}).get("mixed", {}).get("confusion")
+        if not matrix:
+            lines += [f"Arm {NAMES[arm]}, {rules}: not obtained.", ""]
+            continue
+        columns = list(next(iter(matrix.values())))
+        lines += [f"**Arm {NAMES[arm]}, {rules}**", ""]
+        lines += _table(["Injected", *columns],
+                        [[kind, *(_number(matrix[kind][c]) for c in columns)] for kind in matrix])
+
+    lines += ["## Worklist rows that match no type", "", "Share of worklist cell-windows.", ""]
+    rows = []
+    for part in ("mixed", "nr", "healthy", "low"):
+        row = [part]
+        for arm, rules in keys:
+            r = data["arms"][arm][rules].get("reported", {}).get(part)
+            if r is None:
+                row.append("-")
+                continue
+            total, none = r["worklist_rows"], r["worklist_rows_matching_no_type"]
+            row.append(f"{none / total:.1%} of {total}" if total else "no rows")
+        rows.append(row)
+    lines += _table(["Family", *head], rows)
+
+    lines += ["## False episodes in `watch` and `cause_pending`", "", "Per 100 cells per week.", ""]
+    rows = [
+        [f"{part}, {status}"] + [
+            _number(data["arms"][arm][rules]["values"].get(f"{part}/{status}_false_per_100_cells_week"))
+            for arm, rules in keys]
+        for part in ("healthy", "low", "mixed") for status in ("watch", "cause_pending")
+    ]
+    return lines + _table(["", *head], rows)
+
+
 def results_markdown(data: Mapping[str, Any], tune: Mapping[str, Any]) -> str:
     seeds = data["seeds"]
     counts = "; ".join(
@@ -247,6 +288,7 @@ def results_markdown(data: Mapping[str, Any], tune: Mapping[str, Any]) -> str:
     lines += _tail_section(data)
     lines += _events_section(data)
     lines += _alarms_section(data)
+    lines += _other_section(data)
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -268,6 +310,7 @@ def cooper_markdown(data: Mapping[str, Any], licence_answer: Optional[str] = Non
         f"{data['adapter']['first_day']}, a Monday.", "",
         "- KPIs with no source, left empty: " + ", ".join(f"`{k}`" for k in data["adapter"]["empty_kpis"]) + ".",
     ]
+    lines.append("- Mapping: [`COOPER_FEASIBILITY.md`](COOPER_FEASIBILITY.md), section 4.")
     for label, key in (("Hours with no attempts", "zero_attempt_hours"), ("Hours capped", "capped_hours")):
         lines.append(f"- {label}: " + ", ".join(f"`{k}` {v}" for k, v in data["adapter"][key].items()) + ".")
     lines += ["", "## 3. Checks written before the run", ""]
@@ -276,7 +319,8 @@ def cooper_markdown(data: Mapping[str, Any], licence_answer: Optional[str] = Non
     lines += ["## 4. and 5. Alerts, worklist and types", "",
               "These are not false alerts: nobody knows the truth.", ""]
     keys = [(rules, group) for rules in RULES for group in ("standalone", "non_standalone")]
-    measures = ["cells", "alert_windows", "worklist_rows", "episodes_per_100_cells_week", "share_unexplained",
+    measures = ["cells", "alert_windows", "alerts_per_100_cells_week", "worklist_rows",
+                "worklist_rows_per_100_cells_week", "episodes_per_100_cells_week", "share_unexplained",
                 "share_held_back", "share_hidden"]
     rows = [[m] + [_number(data["groups"][r][g][m]) for r, g in keys] for m in measures]
     types = sorted({t for r, g in keys for t in data["groups"][r][g]["types"]})

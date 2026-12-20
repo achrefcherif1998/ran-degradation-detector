@@ -95,6 +95,22 @@ def test_the_document_gives_each_arm_its_own_count_and_every_mark() -> None:
     assert "A1 passes" in text and "very high volume" in text and "not accepted" not in text
 
 
+def test_section_5_also_has_confusion_unmatched_rows_and_held_back_episodes() -> None:
+    data = result()
+    types = ["coverage_hole", "handover_cluster", "no worklist alert"]
+    for arm in data["arms"].values():
+        for rules in ("rules_v2", "rules_v3"):
+            arm[rules]["details"] = {"mixed": {"confusion": {"coverage_hole": dict(zip(types, [0.6, 0.111, 0.2], strict=True))}}}
+            arm[rules]["reported"] = {"mixed": {"worklist_rows": 200, "worklist_rows_matching_no_type": 25},
+                                      "healthy": {"worklist_rows": 0, "worklist_rows_matching_no_type": 0}}
+            arm[rules]["values"]["mixed/watch_false_per_100_cells_week"] = 0.222
+            arm[rules]["values"]["mixed/cause_pending_false_per_100_cells_week"] = 0.333
+    text = m8_report.results_markdown(data, TUNE)
+    assert "## Confusion matrices" in text and "0.111" in text
+    assert "12.5% of 200" in text and "no rows" in text
+    assert "| mixed, watch |" in text and "0.222" in text and "| mixed, cause_pending |" in text and "0.333" in text
+
+
 def test_a_failed_a1_says_rules_v3_is_not_accepted() -> None:
     data = result()
     data["arms"]["a"]["a1"] = {"datasets": 120, "expected": 120, "differing": ["m4_mixed seed 2001"], "passes": False}
@@ -104,6 +120,7 @@ def test_a_failed_a1_says_rules_v3_is_not_accepted() -> None:
 
 def cooper_result() -> Dict[str, Any]:
     group = {"cells": 12, "alert_windows": 4, "worklist_rows": 2, "episodes_per_100_cells_week": 0.5,
+             "alerts_per_100_cells_week": 1.0, "worklist_rows_per_100_cells_week": 0.5,
              "types": {"step_change": 2}, "share_unexplained": 0.5, "share_held_back": None, "share_hidden": 0.0}
     return {
         "revision": "f4c05eb", "commit": "c" * 40, "cells": 84, "standalone": 12, "window_ends": 29,

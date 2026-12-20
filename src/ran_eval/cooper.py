@@ -131,10 +131,14 @@ def _group(scored: pd.DataFrame, rules: RulesConfig) -> Dict[str, Any]:
     episodes = detection.episodes(scored, pd.DataFrame())
     weeks = len(scored) / detection.WINDOWS_PER_WEEK
     top = listed[detection.SCORE_COLUMNS].max(axis=1)
+    def rate(count: int) -> Optional[float]:
+        return round(100 * count / weeks, 3) if weeks else None
+
     return {
         "cells": int(scored["cell_name"].nunique()), "alert_windows": int(_alerts(scored).sum()),
-        "worklist_rows": int(len(listed)),
-        "episodes_per_100_cells_week": round(100 * len(episodes) / weeks, 3) if weeks else None,
+        "alerts_per_100_cells_week": rate(int(_alerts(scored).sum())),
+        "worklist_rows": int(len(listed)), "worklist_rows_per_100_cells_week": rate(len(listed)),
+        "episodes_per_100_cells_week": rate(len(episodes)),
         "types": {t: int((listed[f"score__{t}"] >= 0.5).sum()) for t in TYPES},
         "share_unexplained": _share(int((top < rules.evidence.report_score).sum()), len(listed)),
         "share_held_back": _share(int(alerting["status"].isin(["watch", "cause_pending"]).sum()), len(alerting)),
