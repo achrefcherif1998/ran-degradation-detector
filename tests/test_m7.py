@@ -3,10 +3,10 @@
 No test here generates anything for seeds 1001-1030: the run is exercised with other seeds and
 made-up datasets.
 """
-import sys
-import subprocess
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Dict
 
