@@ -322,3 +322,39 @@ No mark, prediction or pass rule changes.
 - **Two sessions.** The run may be split over two sessions under the staging-resume rule of section 7: the same frozen ids, finished datasets are not rebuilt. Windows updates stay paused and sleep stays off throughout, from the start of the first session to the end of the second.
 - **Licence answer.** If the COOPER authors have not answered the licence question by the time of the report, the COOPER results say so.
 - **Stop at the freeze.** After the freeze commit, its full suite, the 12 slow regression cases and `docs/m8/freeze.json`, work stops for review. No validation run and no detector run on COOPER before the go-ahead.
+
+### 2, 2026-12-20 (at the freeze, after the rehearsal on seeds 1-10; no validation seed generated, no detector run on COOPER)
+
+No mark, prediction, pass rule, rule, feature or threshold changes.
+
+**Rehearsal.** Seeds 1-10, commit `f383094`, 6 workers, outputs in [`m8/rehearsal.json`](m8/rehearsal.json) and [`m8/reference_sha256.txt`](m8/reference_sha256.txt). It reproduced every value of `docs/m8/tune.json` for both rule sets (A 41 and 41, A-counted 14 and 40, B 12 and 25), and A1 held on all 40 datasets. A2, which does not block, failed on two marks on these tuning seeds: `mixed/typed__handover_cluster` 0.963 against 0.966 to 0.996, and `mixed/precision_at_10` 0.985 against 0.989 to 1.000.
+
+**Workers: 6.** It was run with 6, not 8, because only about 7 GiB of RAM was free; a worker's peak does not depend on the count.
+
+| Measured | GiB |
+|---|---:|
+| Physical memory | 31.6 |
+| In use before the run started | 24.0 |
+| Peak per worker (working set / commit) | 0.90 / 0.94 |
+| Peak of the parent process (working set) | 1.31 |
+| Lowest free memory seen during the rehearsal | 0.02 |
+
+Eight workers would need 24.0 + 8 x 0.94 + 4 (reserve) = 35.6 GiB, more than the machine has, so the count is 6. **Six does not meet that reserve either** (33.7 GiB) with the memory as it was, and free memory nearly ran out at least once. So one precaution is added to section 7: before the run the user closes Docker Desktop (its WSL virtual machine held about 15 GiB of commit; the run does not need it) and other large applications, and the preflight records the free memory. A worker that runs out of memory is a crash under section 8.
+
+**Run time.** Measured with 6 workers: 4h38 to build 240 tables, 24 minutes to evaluate, 5h02 in all with the reference hashes. Expected for the run: about 14h to build 720 tables and 1h15 to evaluate, 15 to 16 hours. Staged tables: 3.9 GB in the rehearsal, so about 12 GB.
+
+**Correction to section 5's in-sample table.** It was computed with pandas' `nearest` interpolation, not the nearest-rank percentile that section 5 defines. The harness follows the definition. All-event figures are unchanged; the thirds are, under the definition:
+
+| Traffic (median users) | A | A-counted v3 | B v2 | B v3 |
+|---|---:|---:|---:|---:|
+| low (17) | 10 / 17 | 11 / 31 | 5 / 11 | 17 / 31 |
+| middle (20) | 10 / 16 | 11 / 17 | 7 / 10 | 11 / 23 |
+| high (25) | 9 / 13 | 10 / 15 | 5 / 15 | 15 / 40 |
+| all | 9 / 15 | 11 / 17 | 5 / 11 | 14 / 31 |
+| never alerted, of 80 | 0 | 0 | 0 | 1 |
+
+**Frozen paths.** Beyond the table of section 6 and the files it names as new, the harness also checks `config/cooper_sha256.txt`, `src/ran_eval/separation.py`, `src/ran_eval/m7_report.py`, `src/ran_eval/m8_tune.py` and this protocol.
+
+**Changed after the rehearsal** (commit `b15c75a`): the report writer now prints the rest of section 5 (confusion matrices, rows matching no type, false episodes in `watch` and `cause_pending`), and the COOPER adapter gives alerts and worklist rows per 100 cells per week, as report item 4 asks. Neither file computes a number of the rehearsal or of the validation run.
+
+**Arm C** needs `RAN_ALLOW_COOPER_RUN=1`, matching frozen ids and matching checksums, and refuses a second run.
