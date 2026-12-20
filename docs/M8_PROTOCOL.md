@@ -314,4 +314,11 @@ If A1 fails, the first sentence is followed by: "It is not accepted: its detecti
 
 ## Amendments
 
-None.
+### 1, 2026-12-20 (protocol approved as committed at `384e891`, with these conditions; nothing built or run yet)
+
+No mark, prediction or pass rule changes.
+
+- **Workers.** The rehearsal on seeds 1-10 measures each worker's peak memory and the machine's free RAM. The worker count of the run is set from that, 8 only if safe, otherwise 6, and is recorded in an amendment at the freeze. This replaces the 8 of section 7.
+- **Two sessions.** The run may be split over two sessions under the staging-resume rule of section 7: the same frozen ids, finished datasets are not rebuilt. Windows updates stay paused and sleep stays off throughout, from the start of the first session to the end of the second.
+- **Licence answer.** If the COOPER authors have not answered the licence question by the time of the report, the COOPER results say so.
+- **Stop at the freeze.** After the freeze commit, its full suite, the 12 slow regression cases and `docs/m8/freeze.json`, work stops for review. No validation run and no detector run on COOPER before the go-ahead.
