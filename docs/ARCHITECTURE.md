@@ -224,11 +224,11 @@ Things to know when reading the dashboard:
 
 - **The demo datasets are deliberately fault-dense.** `m4_mixed` and `m5b_nr` inject many faults and benign events into six weeks so that every page has something to show. The share of cells on the worklist (68 of 280 at the window in the screenshot) is not what to expect from a real network; false-alarm rates are measured separately, on healthy and low-density datasets (see Milestone 5b).
 - **Unexplained alerts.** An alert that no fault type matches is labelled `unexplained` and says why it is listed: how many consecutive windows it has lasted, or that several KPIs shifted far together. They are common: 706 of the 2,770 listed cell-windows in `m5b_nr`. The stored detection does not name the KPIs involved.
-- **Seed ranges.** Every evaluation view states its range and status, from `/eval/ranges`: 1-10 tuning (in-sample), 101-110 validation (spent), 1001-1030 held-out (spent). The dashboard datasets are seed 1, so they are in-sample too.
+- **Seed ranges.** Every evaluation view states its range and status, from `/eval/ranges`: 1-10 tuning (in-sample), 101-110 validation (spent), 1001-1030 held-out (spent), 2001-2030 validation (spent, M8). The dashboard datasets are seed 1, so they are in-sample too.
 - **The drift limitation** (0.64 detected and 0.48 typed over all drift events; 0.868 from 2 dB and 0.875 typed from 4 dB) is shown on the Worklist, Evaluation and Drift pages. The text comes from `/eval/limitations`, which gives the figures on seeds 101-110 and, when published, on held-out arm A (seeds 1001-1030).
 - **Ground truth** is off by default and appears only behind the sidebar overlay, labelled synthetic.
 - **Calibration** is descriptive. No pass mark refers to it, and the match score is not a probability.
-- The drift page offers the Milestone 5b and Milestone 7 runs. Milestone 5's seeds 11-20 are not in it.
+- The drift and evaluation pages offer the Milestone 5b, 7 and 8 runs. Milestone 5's seeds 11-20 are not in it.
 
 ## Milestone 7: held-out evaluation
 
@@ -262,3 +262,4 @@ python -m ran_eval.m7_explore report
 - Milestone 5b: `rules_v2`, NR faults, cross-technology checks (38 of 41 pre-registered pass marks, see above)
 - Milestone 6: API and dashboard (no rule, feature or threshold changed; see above)
 - Milestone 7: held-out evaluation (arm A 39 of 41 marks, arm B 13 of 41, see above)
+- Milestone 8: volume guard, `rules_v3` (seeds 2001-2030: arm A 39, A with counted rates 37, arm B 25 of 41 marks, see [M8 results](M8_RESULTS.md)). The descriptive COOPER run has not been made

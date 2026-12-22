@@ -24,7 +24,7 @@ def render(ctx: Context) -> None:
     arm = f", arm {run['arm']}" if run.get("arm") else ""
     st.subheader(f"Seeds {run['range']}: {run['status']}{arm}")
     st.caption(f"{run['label']}. {passed} of {len(run['marks'])} marks pass."
-               + (" This range is spent for rules_v2: it was run once and is not to be tuned against."
+               + (" This range is spent: it was run once and is not to be tuned against."
                   if "spent" in run["status"] else " In-sample: the rules were tuned on these seeds."
                   if "in-sample" in run["status"] else ""))
     rows = prep.marks_rows(run)

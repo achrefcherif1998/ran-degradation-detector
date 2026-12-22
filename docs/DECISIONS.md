@@ -150,3 +150,11 @@ SPEC sections 7-9 are copied from the original `AGENT_PROMPT.md`; the only edits
 - **What is checked now** (`tests/test_m7.py`): every id in the table of `docs/M7_PROTOCOL.md` against `git rev-parse <run commit>:<path>` at the run commit `52546d7` (`421f9ab` before the history rewrite), failing if that commit is missing; the configuration and scenario files also at `HEAD`.
 - **What no longer is:** that the detector and evaluation code at `HEAD` are the frozen ones. `rules_v2` behaviour is covered by `tests/test_guard_regression.py` (slow, not run in CI).
 - **`python -m ran_eval.m7 run` still refuses** to run on code that differs from the frozen ids.
+
+## Milestone 8: after the validation run
+
+- **The run is accepted as valid.** One run on seeds 2001-2030 at the freeze code, 6 workers, all 360 datasets built; output committed unmodified (`docs/m8/validate.json`).
+- **`rules_v3` passes 39 of 41 marks on arm A, 37 on arm A with counted rates and 25 on arm B** (`rules_v2`: 39, 13 and 13). A1 passes. A2 failed on two marks that still pass their thresholds, read as seed-to-seed variation. All 14 predictions were right (`docs/M8_RESULTS.md`).
+- **Seeds 2001-2030 are spent.** They must not be used to tune against, and no dashboard dataset is generated from them. The guard in `ran_sim.seeds` stays, and its message still calls the range locked: `src/ran_sim` is frozen until arm C has run.
+- **The sections on costs, on what is not fixed and on limits come from `ran_eval.m8_docs`,** not the frozen report writer, for the same reason. `python -m ran_eval.m8_docs` rewrites the document.
+- **Published runs** use the status `validation (spent, M8)`, so `/eval/limitations` still quotes the Milestone 5b and 7 runs.

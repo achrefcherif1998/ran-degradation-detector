@@ -380,10 +380,11 @@ class TestChangesAndGroundTruth:
 
 
 class TestEval:
-    def test_ranges_state_all_three(self, api):
+    def test_ranges_state_every_evaluation_range(self, api):
         ranges = {r["range"]: r["status"] for r in api.get("/eval/ranges").json()}
         assert ranges == {"1-10": "tuning (in-sample)", "101-110": "validation (spent)",
-                          "1001-1030": "held-out (spent)"}
+                          "1001-1030": "held-out (spent)",
+                          "2001-2030": "validation (spent, M8)"}
 
     def test_runs_are_labelled_with_range_and_status(self, api):
         runs = {r["run_id"]: r for r in api.get("/eval/runs").json()}
